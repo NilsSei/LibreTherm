@@ -42,9 +42,13 @@ android {
     // Snapdragon NPU (PLAN_NPU_SR.md, stage 2): Qualcomm's QAIRT libraries and the SR models
     // compiled ahead of time per SoC, made by tools/qnn_prepare.py into app/qnn/ — never
     // committed (Qualcomm AI Stack License: object code inside an application only). Without
-    // that directory the app builds as before, with no Snapdragon NPU.
-    sourceSets["main"].jniLibs.srcDir("qnn/jniLibs")
-    sourceSets["main"].assets.srcDir("qnn/assets")
+    // that directory the app builds as before, with no Snapdragon NPU. Releases come in two
+    // APKs (README: which APK; tools/build_release_apks.sh): the Snapdragon one with them, and
+    // the general one without (`-Plibretherm.snapdragon=false`), 160 MB smaller.
+    if (findProperty("libretherm.snapdragon") != "false") {
+        sourceSets["main"].jniLibs.srcDir("qnn/jniLibs")
+        sourceSets["main"].assets.srcDir("qnn/assets")
+    }
 
     // Publishing: the APK Gradle builds is re-signed by tools/sign_release.sh with the release
     // key (LIBRETHERM_* in ~/.gradle/gradle.properties, kept out of the repo), rotated from the

@@ -251,6 +251,7 @@
     <string name="n_ncnn_loaded">ncnn model loaded (%1$s)</string>
     <string name="n_no_ncnn">No ncnn model in %1$s/ — using Anime4K</string>
     <string name="n_ncnn_failed">ncnn failed, using Anime4K: %1$s</string>
+    <string name="n_snapdragon_apk">This Snapdragon\'s NPU can speed up Thermal SR: install the Snapdragon APK (…-snapdragon.apk on GitHub Releases) over this one.</string>
     <string name="n_sr_too_slow">Thermal SR too slow on this camera (%1$.0f ms/frame, ~%2$.0f fps) — switched to Anime4K. Pick Thermal SR again to keep it.</string>
     <string name="n_sr_tier_down">Thermal SR too slow on this camera (%1$.0f ms/frame, ~%2$.0f fps) — switched to the %3$s model. Pick a size again to keep it.</string>
     <string name="n_anime4k_failed">Anime4K GPU failed, using bicubic: %1$s</string>

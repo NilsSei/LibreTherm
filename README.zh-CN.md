@@ -79,6 +79,13 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 
 ## 🚀 开始使用
 
+> [!IMPORTANT]
+> **2.17.11 起有两个 APK，选一个下载。**
+> - **`LibreTherm-<版本>-arm64.apk`**（约 115 MB）：适用大多数手机。**不确定就下载这个。**
+> - **`LibreTherm-<版本>-arm64-snapdragon.apk`**（约 275 MB）：只适用 **骁龙 8 Gen 2、8 Gen 3、8 Elite、8 Gen 5、8 Elite Gen 5** 手机，多了用 NPU 加速超分和 AI 对齐；其他手机装了只是多 160 MB 用不到的文件。
+>
+> 两个版本都支持所有相机，可以互相覆盖安装，设置和校准都会保留。通用版装在上述骁龙手机上时，会提示你一次。
+
 1. **从 [Releases](https://github.com/delphicchen/LibreTherm/releases) 下载 APK**（arm64；2.8 起 Android 10 及以上，2.7 需 Android 13 及以上），或自行编译：
    ```sh
    cd android2

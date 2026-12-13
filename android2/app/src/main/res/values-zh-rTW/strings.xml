@@ -250,6 +250,7 @@
     <string name="n_ncnn_loaded">ncnn 模型已載入（%1$s）</string>
     <string name="n_no_ncnn">%1$s/ 裡沒有 ncnn 模型 —— 改用 Anime4K</string>
     <string name="n_ncnn_failed">ncnn 失敗，改用 Anime4K：%1$s</string>
+    <string name="n_snapdragon_apk">這支驍龍手機的 NPU 可以加速超分：到 GitHub Releases 下載驍龍版（…-snapdragon.apk）直接覆蓋安裝。</string>
     <string name="n_sr_too_slow">Thermal SR 在這台相機太慢（每幀 %1$.0f ms，約 %2$.0f fps）—— 已改用 Anime4K。再選一次 Thermal SR 就會保留。</string>
     <string name="n_sr_tier_down">Thermal SR 在這台相機太慢（每幀 %1$.0f ms，約 %2$.0f fps）—— 已改用%3$s模型。再選一次大小就會保留。</string>
     <string name="n_anime4k_failed">Anime4K GPU 失敗，改用 Bicubic：%1$s</string>

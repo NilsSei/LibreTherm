@@ -82,6 +82,13 @@ SDK, and grew from there to other modules.
 
 ## 🚀 Get started
 
+> [!IMPORTANT]
+> **Two APKs since 2.17.11: pick one.**
+> - **`LibreTherm-<version>-arm64.apk`** (about 115 MB): for most phones. **Not sure? Take this one.**
+> - **`LibreTherm-<version>-arm64-snapdragon.apk`** (about 275 MB): only for **Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite, 8 Gen 5 and 8 Elite Gen 5** phones. It adds their NPU for Thermal SR and AI align; on any other phone it is 160 MB of nothing.
+>
+> Both work with every camera and install over each other, keeping settings and calibration. If the general APK runs on one of those Snapdragons, it tells you once.
+
 1. **Download the APK** from [Releases](https://github.com/delphicchen/LibreTherm/releases) (arm64, Android 10+ from 2.8; 2.7 needs Android 13+), or build it yourself:
    ```sh
    cd android2

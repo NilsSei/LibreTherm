@@ -26,6 +26,7 @@ import com.magnity.viewer.R
 import com.magnity.viewer.camera.RgbCamera
 import com.magnity.viewer.media.ThermalStream
 import com.magnity.viewer.media.VideoRecorder
+import com.magnity.viewer.pipeline.LiteRtSr
 import com.magnity.viewer.pipeline.Anime4kGpu
 import com.magnity.viewer.pipeline.ArgbImage
 import com.magnity.viewer.pipeline.FlatField
@@ -1622,8 +1623,19 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     private fun openSr(w: Int, h: Int): NcnnUpscaler? {
         val ctx = getApplication<Application>()
         val tier = srTier
+        snapdragonApkHint(ctx)
         return NcnnUpscaler.open(ctx, w, h, tier, useNpu = true)
             ?: if (tier != SrTier.FULL) NcnnUpscaler.open(ctx, w, h, SrTier.FULL, useNpu = true) else null
+    }
+
+    /** The general APK on a Snapdragon whose NPU the Snapdragon APK uses (README: which
+     *  APK): say so when Thermal SR opens, once per app version. */
+    private fun snapdragonApkHint(ctx: Context) {
+        if (!LiteRtSr.wantsSnapdragonApk(ctx)) return
+        val v = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode
+        if (prefs.getLong("snapdragon_apk_hint", 0L) == v) return
+        prefs.edit().putLong("snapdragon_apk_hint", v).apply()
+        notice = str(R.string.n_snapdragon_apk)
     }
 
     /** Set from any thread; the processing loop drops its model before the next frame, so

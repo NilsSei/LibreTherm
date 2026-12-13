@@ -77,6 +77,15 @@ internal class LiteRtSr private constructor(
          *  which LiteRT would find next to MediaTek's in the native lib dir). */
         private const val QC_DISPATCH = "libqc_litert_dispatch.so"
 
+        /** The Snapdragons the Snapdragon APK has models for (tools/qnn_prepare.py's SOCS). */
+        private val QNN_SOCS = setOf("SM8550", "SM8650", "SM8750", "SM8845", "SM8850")
+
+        /** The general APK (no Qualcomm runtime) on a Snapdragon whose NPU the Snapdragon APK
+         *  would run Thermal SR on. */
+        fun wantsSnapdragonApk(ctx: Context): Boolean =
+            vendor == Vendor.QUALCOMM && soc in QNN_SOCS &&
+                !File(ctx.applicationInfo.nativeLibraryDir, QC_DISPATCH).isFile
+
         fun asset(w: Int, h: Int) = if (vendor == Vendor.QUALCOMM) "$DIR/qnn/thermal_sr_${w}x${h}_fp32_$soc.tflite"
                                     else "$DIR/thermal_sr_${w}x${h}_fp32.tflite"
 
