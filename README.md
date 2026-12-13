@@ -117,13 +117,13 @@ the phone's temperature recordings and shows thermal cameras live.
 | 🌐 **Layout** | The common controls in a toolbar; the side panel's four pages (Display / Measure / Quality / Settings) fold away; the picture follows the window (kept in proportion or stretched); English, 繁體中文, 简体中文 or the system's language. |
 | 🔄 **Rotate, mirror, AUTO γ** | Turn the picture 90° / 180° / 270° or mirror it, remembered for recordings and per camera; recordings are saved turned as shown (as the phone does). AUTO γ makes γ follow the scene. |
 
-**Download** from [desktop-v0.3.6](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.6) — nothing to install, Java included:
+**Download** from [desktop-v0.3.7](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.7) — nothing to install, Java included:
 
-- **Windows 10 / 11 (x64)**: `LibreTherm-desktop-0.3.6-windows-x64.exe` — one file, double-click
+- **Windows 10 / 11 (x64)**: `LibreTherm-desktop-0.3.7-windows-x64.exe` — one file, double-click
   it. The first start unpacks it (about 85 MB, a few seconds) to `%LOCALAPPDATA%\LibreTherm`;
   later starts are quick. It is not code-signed yet, so SmartScreen may ask: **More info → Run
   anyway**. A portable `.zip` (a folder with `LibreTherm.exe`) is there too.
-- **Linux (x64)**: `LibreTherm-desktop-0.3.6-linux-amd64.deb` (Debian 12+ / Ubuntu 22.04+: `sudo apt install ./LibreTherm-desktop-0.3.6-linux-amd64.deb`, then LibreTherm is in the Graphics menu), or untar `LibreTherm-desktop-0.3.6-linux-x64.tar.gz` and run `LibreTherm/bin/LibreTherm`.
+- **Linux (x64)**: `LibreTherm-desktop-0.3.7-linux-amd64.deb` (Debian 12+ / Ubuntu 22.04+: `sudo apt install ./LibreTherm-desktop-0.3.7-linux-amd64.deb`, then LibreTherm is in the Graphics menu), or untar `LibreTherm-desktop-0.3.7-linux-x64.tar.gz` and run `LibreTherm/bin/LibreTherm`.
 
 **Next**: tests on real units (Tiny, HIK, Windows), visible-light fusion; Guide MobIR is not
 planned on the PC. Details and building:
@@ -151,6 +151,16 @@ planned on the PC. Details and building:
 
 Full notes and the APK for each version are in
 [Releases](https://github.com/delphicchen/LibreTherm/releases).
+
+### Desktop 0.3.7 — 2026-12-14 (preview)
+- **AUTO picks the faster processor on the live picture**: Thermal SR's processor was chosen
+  from one timing at start, which an integrated GPU can win and then lose to the CPU on the live
+  view (an Intel UHD 620 laptop: 42 ms timed, 107–113 ms live, the CPU 65–76 ms). AUTO now
+  checks the live time as well and moves to the other one when it is faster: on that laptop a
+  frame with SR went from 136 to 54–61 ms (about 7 → 16 fps), enough for a MAG160's 15 fps.
+  Discrete GPUs are left as they are.
+- **Faster frame interpolation**: as on Android 2.17.11 — 4 pixels at a time with SSE, the same
+  picture bit for bit; on one core a 480×640 frame takes 4.5 ms instead of 9.7.
 
 ### Desktop 0.3.6 — 2026-12-13 (preview)
 - **°C or °F**: Settings → Temperature unit switches every reading, label, colour bar, chart,
@@ -215,7 +225,7 @@ Full notes and the APK for each version are in
 - First **LibreTherm Desktop** for Windows and Linux: plays `.mgt` recordings and shows / records
   Tiny1C / Tiny1B / Tiny2C live — see [Desktop app](#️-desktop-app-windows--linux--preview).
 
-### 2.17.11 — unreleased
+### 2.17.11 — 2026-12-14
 - **Two APKs**: a general one (about 115 MB) and one for Snapdragon 8 Gen 2 and newer with
   their NPU (about 275 MB) — see Get started.
 - **Several points, boxes and lines at once** (issue #5). With SPOT on, tap for a point or drag
@@ -241,8 +251,9 @@ Full notes and the APK for each version are in
   when it passes its check and is faster, else the GPU, else the CPU), or the NPU, the GPU or
   the CPU by hand — to compare them, or to get round a phone whose NPU or GPU driver
   misbehaves. What the phone lacks is greyed out, and the tag reads *Manual* while one is
-  picked by hand; picking one turns Thermal SR on if another upscaler was in use. The NPU picked by hand runs even where it is not the faster one, as long as
-  it draws the same; where it can't run, a message says what runs instead.
+  picked by hand; picking one turns Thermal SR on if another upscaler was in use. The NPU
+  picked by hand runs even where it is not the faster one, as long as it draws the same;
+  where it can't run, a message says what runs instead.
 - **Faster frame interpolation.** The in-between frame is built 4 pixels at a time with the
   vector unit (NEON on a phone, SSE on a PC) wherever their source pixels lie side by side —
   about 90 % of a frame in tests — and comes out the same, bit for bit. A frame's warp takes

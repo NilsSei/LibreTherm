@@ -114,13 +114,13 @@ Magnity **MAG-Mx / MAG-Cx** USB 熱像儀（VID `0x833C`）硬體很好，但原
 | 🌐 **介面** | 上方工具列放常用功能，側欄分「顯示／量測／畫質／設定」四頁、可以收起；畫面隨視窗縮放（可選保持比例或填滿）；介面語言可選繁中、簡中、English 或跟隨系統。 |
 | 🔄 **旋轉、鏡像、AUTO γ** | 畫面轉 90° / 180° / 270°、左右鏡像，錄影檔和每台熱像儀各自記住，錄影照畫面方向存（和手機一樣）；AUTO γ 讓 γ 跟著場景。 |
 
-**下載**：[desktop-v0.3.6](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.6)，免安裝、已內附 Java：
+**下載**：[desktop-v0.3.7](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.7)，免安裝、已內附 Java：
 
-- **Windows 10 / 11（x64）**：`LibreTherm-desktop-0.3.6-windows-x64.exe`——單一檔案，雙擊就能開。
+- **Windows 10 / 11（x64）**：`LibreTherm-desktop-0.3.7-windows-x64.exe`——單一檔案，雙擊就能開。
   第一次啟動會解壓到 `%LOCALAPPDATA%\LibreTherm`（約 85 MB，幾秒鐘），之後啟動很快。
   目前沒有程式碼簽章，SmartScreen 可能會擋：按 **其他資訊 → 仍要執行**。另有免安裝 `.zip`
   （資料夾裡的 `LibreTherm.exe`）。
-- **Linux（x64）**：`LibreTherm-desktop-0.3.6-linux-amd64.deb`（Debian 12 以上 / Ubuntu 22.04 以上：`sudo apt install ./LibreTherm-desktop-0.3.6-linux-amd64.deb`，裝好後在「圖形」選單裡），或解開 `LibreTherm-desktop-0.3.6-linux-x64.tar.gz`，執行 `LibreTherm/bin/LibreTherm`。
+- **Linux（x64）**：`LibreTherm-desktop-0.3.7-linux-amd64.deb`（Debian 12 以上 / Ubuntu 22.04 以上：`sudo apt install ./LibreTherm-desktop-0.3.7-linux-amd64.deb`，裝好後在「圖形」選單裡），或解開 `LibreTherm-desktop-0.3.7-linux-x64.tar.gz`，執行 `LibreTherm/bin/LibreTherm`。
 
 **接下來**：實機測試（Tiny、HIK、Windows）、可見光融合；高德 MobIR 不在電腦版規劃內。細節與編譯方式見 [`android2/desktop/`](android2/desktop/README.md)。
 
@@ -144,6 +144,14 @@ Magnity **MAG-Mx / MAG-Cx** USB 熱像儀（VID `0x833C`）硬體很好，但原
 
 完整說明與各版本 APK 都在
 [Releases](https://github.com/delphicchen/LibreTherm/releases)。
+
+### 電腦版 0.3.7 — 2026-12-14（預覽）
+- **AUTO 依實際畫面選較快的處理器**：超分用哪個處理器原本只在開始時量一次；內顯可能在那次量測勝出，
+  實際畫面卻比 CPU 慢（Intel UHD 620 筆電：量測 42 ms，實際 107–113 ms，CPU 65–76 ms）。AUTO 現在也看
+  實際畫面的耗時，另一個較快就換過去：那台筆電含超分每幀從 136 ms 降到 54–61 ms（約 7 → 16 fps），
+  跟得上 MAG160 的 15 fps。獨立顯卡不受影響。
+- **補幀更快**：同手機 2.17.11，用 SSE 一次算 4 個像素，畫面逐位元相同；單核每張 480×640 從 9.7 ms
+  降到 4.5 ms。
 
 ### 電腦版 0.3.6 — 2026-12-13（預覽）
 - **°C 或 °F**：設定 → 溫度單位，可把所有讀數、標記、色條、圖表、匯出的圖片和輸入的溫度（範圍、反射溫度）
@@ -198,7 +206,7 @@ Magnity **MAG-Mx / MAG-Cx** USB 熱像儀（VID `0x833C`）硬體很好，但原
 - 第一個 Windows / Linux **電腦版**：播放 `.mgt` 溫度檔，Tiny1C / Tiny1B / Tiny2C 即時影像與錄影——
   見[電腦版](#️-電腦版windows--linux-預覽)。
 
-### 2.17.11 — 尚未發佈
+### 2.17.11 — 2026-12-14
 - **兩個 APK**：一般版（約 115 MB）和驍龍 8 Gen 2 以上 NPU 專用版（約 275 MB），見「開始使用」。
 - **多點、方框、線段同時測溫**（issue #5）：開啟 SPOT 後，點一下放測溫點、拖曳畫方框或線段，
   最多 6 個；每個都標在畫面上（P1、B1、L1），方框和線段另外標出各自的最高、最低點，拍照、
