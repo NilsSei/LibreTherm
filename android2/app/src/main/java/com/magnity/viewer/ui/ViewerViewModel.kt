@@ -581,7 +581,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     private val rgbCameraLazy = lazy { RgbCamera(getApplication()) }
     internal val rgbCamera by rgbCameraLazy
     /** From the Activity's onStart / onStop; read by the processing loop too. */
-    @Volatile private var appVisible = true
+    @Volatile internal var appVisible = true; private set
 
     /** The user's points, boxes and lines on the oriented grid (issue #5), oldest first,
      *  at most [Measure.MAX]; each labelled on the picture. */
@@ -669,6 +669,11 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     /** A UVC device under an unknown id that failed to open or stream as a Tiny2C (a
      *  webcam, say): skipped by the poll until it is replugged (new deviceId). */
     @Volatile internal var rejectedCandidate: String? = null
+    /** A MAG160 stream stopped while the app is in the background (pauseForBackground). */
+    @Volatile internal var streamPaused = false
+    /** The background stop and the foreground start of that stream: one thread, in order. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val camSerial = Dispatchers.IO.limitedParallelism(1)
     @Volatile internal var currentDevice: UsbDevice? = null
 
     /** One attached USB device, for the list shown while no camera streams. */
@@ -704,27 +709,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
                     UsbEntry(ThermalSources.idText(d), ThermalSources.label(d),
                              runCatching { d.productName }.getOrNull())
                 }
-                if (!connected && !connecting.get() && System.currentTimeMillis() >= retryNotBefore) {
-                    val dev = all.firstOrNull { ThermalSources.isKnown(it) }
-                        ?: all.firstOrNull {
-                            ThermalSources.isCandidate(it) && devKey(it) != rejectedCandidate
-                        }
-                    if (dev != null) {
-                        val devId = devKey(dev)
-                        if (devId != lastDevId) {
-                            retryNotBefore = 0L   // replug / re-enumeration → clear cooldown
-                        }
-                        // Only auto-connect a device we ALREADY have permission for.
-                        // Permission is requested elsewhere (ATTACHED broadcast in
-                        // MainActivity, and the manual Connect button) — NOT here — so
-                        // we never spam the USB-permission dialog on every
-                        // re-enumeration the way the old 2 s poll did.
-                        if (usb.hasPermission(dev)) {
-                            Log.i(TAG, "auto-connect")
-                            connect(dev, true)
-                        }
-                    }
-                }
+                autoConnectOnce(usb, all)
                 delay(2000)
             }
         }
@@ -800,6 +785,39 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     fun onAppVisible(visible: Boolean) {
         appVisible = visible
         updateFusionCamera()
+        // a MAG160's stream stops in the background (pauseForBackground) and starts on return;
+        // a camera that went away meanwhile is picked up at once rather than at the next poll
+        if (!visible) {
+            if (!recording) pauseForBackground()
+        } else {
+            resumeFromBackground()
+            viewModelScope.launch(Dispatchers.IO) {
+                val usb = getApplication<Application>().getSystemService(Context.USB_SERVICE) as UsbManager
+                autoConnectOnce(usb, usb.deviceList.values.toList())
+            }
+        }
+    }
+
+    /**
+     * One pass of the auto-connect: a known (or candidate) camera this app already has USB
+     * permission for, only while the app is on screen. Permission is requested elsewhere
+     * (ATTACHED broadcast in MainActivity, and the manual Connect button) — NOT here — so we
+     * never spam the USB-permission dialog on every re-enumeration the way the old 2 s poll
+     * did. Not in the background: a camera opened there streams into a process the system
+     * soon freezes ([pauseForBackground]).
+     */
+    internal fun autoConnectOnce(usb: UsbManager, all: List<UsbDevice>) {
+        if (!appVisible || connected || connecting.get() || System.currentTimeMillis() < retryNotBefore) return
+        val dev = all.firstOrNull { ThermalSources.isKnown(it) }
+            ?: all.firstOrNull { ThermalSources.isCandidate(it) && devKey(it) != rejectedCandidate }
+            ?: return
+        if (devKey(dev) != lastDevId) {
+            retryNotBefore = 0L   // replug / re-enumeration → clear cooldown
+        }
+        if (usb.hasPermission(dev)) {
+            Log.i(TAG, "auto-connect")
+            connect(dev, true)
+        }
     }
 
     // ---- distance compensation, calibration (functions: ViewerFusionCalib.kt) ------
@@ -1400,6 +1418,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
                     val img = u.render(field, w, h, lo, hi, lut, history)
                     noteSrTimings(u)
                     srRendered = true
+                    showAccel(if (u.npu) "NPU" else if (u.vulkan) "GPU" else "CPU")
                     renderPath = "Thermal SR ${img.w}×${img.h}"
                     return img
                 }
@@ -1413,12 +1432,11 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
                 notice = str(R.string.n_ncnn_failed, e.message ?: "")
             }
         }
-        showSrBadge(if (srRendered) ncnn else null)
         if (k > 1 && upscaler == Upscaler.ANIME4K) {
             try {
                 val gpu = anime4k ?: Anime4kGpu(getApplication()).also { anime4k = it }
                 return gpu.render(field, w, h, lo, hi, if (k >= 4) 2 else 1, lut)
-                    .also { renderPath = "Anime4K ${it.w}×${it.h}" }
+                    .also { renderPath = "Anime4K ${it.w}×${it.h}"; showAccel("GPU") }
             } catch (e: Throwable) {
                 Log.e(TAG, "Anime4K GPU failed — falling back to bicubic", e)
                 runCatching { anime4k?.close() }
@@ -1438,6 +1456,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
             img[i] = pal[(t + 0.5f).toInt()]
         }
         renderPath = "bicubic ${w * k}×${h * k}"
+        showAccel("CPU")
         return ArgbImage(img, w * k, h * k)
     }
 
@@ -1465,12 +1484,13 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     private var prevRaw: FloatArray? = null
     internal var frameDiffC = 0f
 
-    /** The readout's "SR NPU / GPU / CPU": what upscaled the last frame, null when Thermal SR did not. */
-    var srBadge by mutableStateOf<String?>(null); private set
+    /** The tag next to FFC: the processor that made the picture on screen — "NPU", "GPU" or
+     *  "CPU" (Thermal SR's backend, Anime4K, AI colouring, or the plain bicubic path); null
+     *  before the first frame. Render thread; written only when it changes. */
+    var accel by mutableStateOf<String?>(null); private set
 
-    internal fun showSrBadge(u: NcnnUpscaler?) {
-        val b = u?.let { if (it.npu) "NPU" else if (it.vulkan) "GPU" else "CPU" }
-        if (srBadge != b) srBadge = b
+    internal fun showAccel(proc: String) {
+        if (accel != proc) accel = proc
     }
 
     // Thermal SR diagnostics for the status line: which backend/model ran this frame and

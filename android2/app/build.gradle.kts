@@ -50,14 +50,16 @@ android {
         sourceSets["main"].assets.srcDir("qnn/assets")
     }
 
-    // Publishing: the APK Gradle builds is re-signed by tools/sign_release.sh with the release
-    // key (LIBRETHERM_* in ~/.gradle/gradle.properties, kept out of the repo), rotated from the
-    // debug key that signed 2.14–2.16.x so those installs update in place. An APK signed with
-    // the release key alone would not install over them.
+    // Publishing: releases are the `release` build type (tools/build_release_apks.sh), signed
+    // with the debug key that signed every release so far, so installs update in place. Not
+    // debuggable: ART runs the app's Kotlin noticeably faster (Xiaomi 14T Pro + MAG160: UI
+    // thread −30 %, pre-processing 4 → 1 ms a frame). tools/sign_release.sh, for a separate
+    // release key rotated from the debug one, stays unused for now.
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         // Side-by-side test build: own application id, so it installs next to the stable
         // app (separate settings and model dir) and is labelled "LibreTherm β".
@@ -80,6 +82,9 @@ android {
         freeCompilerArgs += "-Xskip-metadata-version-check"
     }
     buildFeatures { compose = true }
+    // lintVitalAnalyzeRelease crashes inside lint's Kotlin analysis ("Found class
+    // KaCallableMemberCall, but interface was expected") — a lint bug, not a finding
+    lint { checkReleaseBuilds = false }
     packaging {
         // the AC020 SDK ships its own libc++_shared (older NDK); ours from CMake wins
         jniLibs.pickFirsts += "**/libc++_shared.so"

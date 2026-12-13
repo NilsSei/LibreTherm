@@ -311,7 +311,6 @@ internal fun ViewerViewModel.guidedRender(p: Prepared): Guided? {
     val nw = if (transpose) p.oh else p.ow
     val nh = if (transpose) p.ow else p.oh
     srRendered = false              // not Thermal SR: keep its speed guard out of this
-    showSrBadge(null)
     val wantGpu = wideAiGpu && !guidedCpu
     try {
         val g = guided?.takeIf { guidedSize == nw to nh && guidedGpu == wantGpu }
@@ -356,4 +355,5 @@ private fun ViewerViewModel.noteGuidedTimings(g: NcnnGuidedSr) {
         (if (g.fromFiles) "imported" else "built-in")
     srVulkan = g.vulkan
     srFrame = true
+    showAccel(if (g.vulkan) "GPU" else "CPU")
 }

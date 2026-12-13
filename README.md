@@ -92,7 +92,7 @@ SDK, and grew from there to other modules.
 1. **Download the APK** from [Releases](https://github.com/delphicchen/LibreTherm/releases) (arm64, Android 10+ from 2.8; 2.7 needs Android 13+), or build it yourself:
    ```sh
    cd android2
-   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleDebug
+   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleRelease   # → app/build/outputs/apk/release/
    ```
 2. Connect the camera to your phone with a **USB-C OTG adapter**.
 3. Open the app, accept the USB permission — you're streaming.
@@ -214,6 +214,31 @@ Full notes and the APK for each version are in
 ### Desktop 0.1.0 — 2026-12-11 (preview)
 - First **LibreTherm Desktop** for Windows and Linux: plays `.mgt` recordings and shows / records
   Tiny1C / Tiny1B / Tiny2C live — see [Desktop app](#️-desktop-app-windows--linux--preview).
+
+### 2.17.11 — unreleased
+- **Two APKs**: a general one (about 115 MB) and one for Snapdragon 8 Gen 2 and newer with
+  their NPU (about 275 MB) — see Get started.
+- **Several points, boxes and lines at once** (issue #5). With SPOT on, tap for a point or drag
+  for a box or a line, up to 6; each is labelled on the picture (P1, B1, L1), boxes and lines
+  with their own max / min spots, and the labels go into snapshots, recordings and playback.
+- **No more jumping back to the front.** With a MAG160 plugged in, leaving the app could bring
+  it back by itself seconds later: the phone freezes background apps to save power, a MAG160
+  whose stream nobody reads then drops off USB and comes back, and Android treats that as a
+  camera being plugged in. The MAG160 now stops streaming when the app goes to the background
+  and starts again as soon as you return (the picture is back in about a second); in the
+  background the app no longer asks for USB permission either (that left a permission dialog
+  behind it). A recording still goes on in the background, as before, until the phone freezes
+  the app.
+- **Faster.** Releases are built in release mode now, not debug mode: on a Xiaomi 14T Pro with
+  a MAG160 the UI thread does 30 % less work, the per-frame pre-processing takes 1 ms instead
+  of 4 and the whole app uses 12 % less CPU. Same signing key: it installs over 2.17.10 as usual.
+- **Which processor makes the picture.** A tag at the right end of the button row, under the
+  fps, reads *Accel NPU*, *GPU* or *CPU*:
+  Thermal SR's backend, Anime4K, AI colouring or the plain path. FFC is only as wide as its
+  label now. This replaces the "SR NPU" readout under the fps (2.17.2), which never showed
+  because of a bug.
+- Thermal SR that can't keep up swaps v7 for v6 first, then steps down one size at a time.
+- The Debug overlay shows the UI's frame times and memory clean-ups.
 
 ### 2.17.10 — 2026-12-13
 - **v7 Thermal SR on every phone.** The sharper v7 model, until now only on phones whose NPU

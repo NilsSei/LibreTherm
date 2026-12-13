@@ -18,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import com.magnity.viewer.ui.connect
 import com.magnity.viewer.ui.disconnect
 import com.magnity.viewer.ui.focusStep
@@ -74,9 +75,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED == i.action) {
+                    // only on screen: in the background this left a permission dialog behind
+                    // the app; a camera plugged in meanwhile is asked for on return (onStart)
                     i.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
                         ?.takeIf { ThermalSources.isCandidate(it) }
-                        ?.let { requestPermission(usb, it) }
+                        ?.let {
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) requestPermission(usb, it)
+                            else attachedInBackground = it
+                        }
                 } else if (UsbManager.ACTION_USB_DEVICE_DETACHED == i.action) {
                     i.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)?.let {
                         if (ThermalSources.isCandidate(it)) vm.disconnect()
@@ -124,7 +130,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        vm.onAppVisible(true)
+        vm.onAppVisible(true)       // opens a camera it has permission for
+        attachedInBackground?.let { dev ->
+            attachedInBackground = null
+            val usb = getSystemService(Context.USB_SERVICE) as UsbManager
+            if (!vm.connected && dev in usb.deviceList.values) requestPermission(usb, dev)
+        }
     }
 
     override fun onStop() {
@@ -145,6 +156,9 @@ class MainActivity : ComponentActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+
+    /** A camera plugged in while the app was in the background: asked for on return. */
+    private var attachedInBackground: UsbDevice? = null
 
     private fun requestPermission(usb: UsbManager, device: UsbDevice) {
         if (Tiny2cSource.isUvc(device) && checkSelfPermission(Manifest.permission.CAMERA) !=

@@ -104,6 +104,22 @@ internal val HAL_AF = Color(0xFF39C5CF)
 
 /** Height of the action and bottom-row buttons (Material's default is 40). */
 private val ACTION_H = 36.dp
+
+/** At the right end of the button row: which processor made the picture on screen ("Accel NPU");
+ *  empty without a picture. */
+@Composable
+private fun AccelTag(proc: String?, modifier: Modifier) {
+    Box(modifier.then(if (proc != null) Modifier.border(1.dp, Color(0xFF30363D), RoundedCornerShape(50))
+                      else Modifier),
+        contentAlignment = Alignment.Center) {
+        val label = stringResource(R.string.accel)
+        if (proc != null) Text(buildAnnotatedString {
+            withStyle(SpanStyle(color = DIM, fontSize = 11.sp)) { append(label) }
+            append(" ")
+            withStyle(SpanStyle(color = ACCENT, fontSize = 14.sp, fontWeight = FontWeight.Bold)) { append(proc) }
+        }, maxLines = 1, softWrap = false)
+    }
+}
 private val ICON_W = 52.dp
 
 @Composable
@@ -516,14 +532,8 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                     Text("%.1f fps".format(vm.fps), color = ACCENT, fontSize = fs,
                          lineHeight = lh, maxLines = 1, softWrap = false)
                 }
-                // under the fps: which processor ran Thermal SR on this frame
-                Text(buildAnnotatedString {
-                         vm.srBadge?.let { b ->
-                             withStyle(SpanStyle(color = ACCENT)) { append("SR $b") }
-                             append(" · ")
-                         }
-                         append("ε %.2f".format(vm.emissivity))
-                     }, color = DIM, fontSize = fs, lineHeight = lh, maxLines = 1, softWrap = false)
+                Text("ε %.2f".format(vm.emissivity), color = DIM, fontSize = fs, lineHeight = lh,
+                     maxLines = 1, softWrap = false)
             }
         }
 
@@ -558,16 +568,17 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                 }
             }
 
-            // actions: FFC (and AF on a camera with a focus motor) share the width; pause,
-            // snapshot and record are icons
+            // actions: FFC (and AF on a camera with a focus motor) as wide as their text; pause,
+            // snapshot and record are icons; the processor tag fills the rest, at the right end
+            // under the fps
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.doFfc() }, enabled = vm.connected && !vm.ffcBusy,
-                       modifier = Modifier.weight(1f).height(ACTION_H), contentPadding = PaddingValues(4.dp)) {
+                       modifier = Modifier.height(ACTION_H), contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Text(stringResource(R.string.ffc) + if (vm.ffcBusy) "…" else "",
                          maxLines = 1, softWrap = false) }
                 if (vm.canFocus) {
                     Button(onClick = { vm.doAutoFocus() }, enabled = vm.connected && !vm.afBusy,
-                           modifier = Modifier.weight(1f).height(ACTION_H), contentPadding = PaddingValues(4.dp)) {
+                           modifier = Modifier.height(ACTION_H), contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Text("AF" + if (vm.afBusy) "…" else "", maxLines = 1, softWrap = false) }
                 }
                 Button(onClick = { vm.paused = !vm.paused }, enabled = vm.connected,
@@ -587,6 +598,7 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                     if (vm.recording) ActionGlyph(Glyph.STOP, LocalContentColor.current, stringResource(R.string.stop))
                     else ActionGlyph(Glyph.RECORD, if (canRec) HOT else LocalContentColor.current,
                                      stringResource(R.string.rec)) }
+                AccelTag(if (fr != null) vm.accel else null, Modifier.weight(1f).height(ACTION_H))
             }
 
         }

@@ -189,6 +189,8 @@
     <string name="next">next ▶</string>
     <string name="help_playback">Tap the image for a point, or drag for a box or a line (the chips at the top right choose); long-press one to remove it, up to 6 at once.\nColour range follows each frame; denoise and upscaling as in the live view. The numbers are absolute temperatures as captured.</string>
     <string name="st_disconnected">disconnected</string>
+    <string name="st_paused_background">paused while in the background</string>
+    <string name="accel">Accel</string>
     <string name="st_uvc_needs_camera">UVC camera %1$s: Android needs the Camera permission before it allows USB access — tap Allow</string>
     <string name="st_uvc_camera_denied">Camera permission denied — a UVC camera (Tiny2C) cannot connect without it; turn it on in the app\'s system settings</string>
     <string name="st_usb_denied">USB access to %1$s denied — replug the camera to be asked again</string>

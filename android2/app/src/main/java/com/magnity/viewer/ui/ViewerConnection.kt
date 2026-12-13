@@ -92,11 +92,56 @@ fun ViewerViewModel.connect(device: UsbDevice, permissionGranted: Boolean) {
         } finally {
             connecting.set(false)
         }
+        // the app went to the background while this was opening: close it as onAppVisible would
+        if (connected && !appVisible && !recording) pauseForBackground()
+    }
+}
+
+/**
+ * The app went to the background. A MAG160 must have its data drained all the time or its
+ * watchdog resets it (PROTOCOL.md), and the system freezes a background app a few seconds
+ * later (HyperOS ~6 s, Android's cached-app freezer ~10 s): the camera dropped off USB and
+ * came back, and that USB_DEVICE_ATTACHED made Android bring the app to the front by itself.
+ * Its stream is stopped here (StopTransferImg: nothing left to drain) and started again on
+ * return ([resumeFromBackground]); the link stays, so that is quick — a full re-link takes a
+ * MAG160 ~4 s. The UVC cameras don't reset like this and stream on as before. Not while
+ * recording: that goes on in the background (README) — until the system freezes the app.
+ */
+internal fun ViewerViewModel.pauseForBackground() {
+    val s = sdk as? MagDeviceWrapper ?: return
+    if (!connected || streamPaused) return
+    Log.i(TAG, "background: stopping the MAG160 stream")
+    streamPaused = true
+    loop?.cancel()
+    streamGen++                          // the render thread drops what it still holds
+    viewModelScope.launch(camSerial) {
+        loop?.cancel()                   // one that a quick return started meanwhile
+        runCatching { s.stop() }
+    }
+    lastRealFrame = null                 // no in-between frame across the gap
+    fps = 0f; fpsWindowStart = 0L; fpsWindowFrames = 0
+    displayFps = 0f
+    status = str(R.string.st_paused_background)
+}
+
+/** Back on screen: start the stream [pauseForBackground] stopped; if that fails, reconnect. */
+internal fun ViewerViewModel.resumeFromBackground() {
+    val s = sdk as? MagDeviceWrapper ?: return
+    if (!streamPaused) return
+    streamPaused = false
+    viewModelScope.launch(camSerial) {   // after the stop: one thread, in order
+        if (streamPaused || !connected || s !== sdk) return@launch    // left again, or gone
+        if (runCatching { s.start() }.onFailure { Log.w(TAG, "stream restart failed — reconnecting", it) }
+                .isFailure) { disconnect(); return@launch }            // the poll reconnects
+        Log.i(TAG, "foreground: MAG160 stream restarted")
+        status = str(R.string.st_connected, s.width, s.height)
+        startSdkLoop()
     }
 }
 
 fun ViewerViewModel.disconnect() {
     loop?.cancel()
+    streamPaused = false
     streamGen++                          // the render thread drops what it still holds
     stopRecording()
     // Hold the connect gate until close() finishes, or the 2 s poll can start a new

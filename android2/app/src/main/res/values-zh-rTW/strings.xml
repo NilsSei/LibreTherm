@@ -188,6 +188,8 @@
     <string name="next">下一幀 ▶</string>
     <string name="help_playback">點畫面放置測溫點，拖曳畫出方框或線段（右上角的按鈕切換）；長按一個可刪除，最多同時 6 個。\n色階範圍依每幀調整；降噪與超分同即時畫面。數值是拍攝當下的絕對溫度。</string>
     <string name="st_disconnected">未連線</string>
+    <string name="st_paused_background">背景中暫停</string>
+    <string name="accel">加速</string>
     <string name="st_uvc_needs_camera">UVC 相機 %1$s：Android 規定要先允許「相機」權限才能存取 USB —— 請按允許</string>
     <string name="st_uvc_camera_denied">相機權限被拒 —— 沒有它 UVC 相機（Tiny2C）無法連線，請到系統設定的應用程式權限開啟</string>
     <string name="st_usb_denied">%1$s 的 USB 存取被拒 —— 重新插上相機會再詢問</string>

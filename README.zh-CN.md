@@ -89,7 +89,7 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 1. **从 [Releases](https://github.com/delphicchen/LibreTherm/releases) 下载 APK**（arm64；2.8 起 Android 10 及以上，2.7 需 Android 13 及以上），或自行编译：
    ```sh
    cd android2
-   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleDebug
+   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleRelease   # → app/build/outputs/apk/release/
    ```
 2. 用 **USB-C OTG 转接头**把热像仪接到手机。
 3. 打开 App、允许 USB 权限——画面就出来了。
@@ -197,6 +197,23 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 ### 电脑版 0.1.0 — 2026-12-11（预览）
 - 第一个 Windows / Linux **电脑版**：播放 `.mgt` 温度文件，Tiny1C / Tiny1B / Tiny2C 实时画面与录像——
   见[电脑版](#️-电脑版windows--linux-预览)。
+
+### 2.17.11 — 尚未发布
+- **两个 APK**：通用版（约 115 MB）和骁龙 8 Gen 2 以上 NPU 专用版（约 275 MB），见“开始使用”。
+- **多点、方框、线段同时测温**（issue #5）：开启 SPOT 后，点一下放测温点、拖动画方框或线段，
+  最多 6 个；每个都标在画面上（P1、B1、L1），方框和线段另外标出各自的最高、最低点，拍照、
+  录像和回放都会带上。
+- **不再自己跳回前台**：插着 MAG160 离开 app 时，几秒后 app 可能自己跳回来。原因是手机为了省电
+  会冻结后台 app，MAG160 的数据没人读就会断开重连，Android 把这当成刚插上相机。现在 app 进入
+  后台时 MAG160 就停止传送画面，回来时立刻恢复（约 1 秒画面就回来）；在后台时也不再请求 USB
+  权限（以前会在 app 后面留下一个权限对话框）。录像中进入后台时照旧继续录，直到手机冻结 app 为止。
+- **更流畅**：发布改用正式（release）打包，不再是调试版。小米 14T Pro + MAG160 实测：UI 主线程
+  的工作少 30%，每帧预处理从 4 ms 降到 1 ms，整个 app 的 CPU 少 12%。签名不变，照常覆盖 2.17.10 安装。
+- **显示由哪个处理器出图**：按钮行最右边（fps 下方）的标签显示「加速 NPU」、「GPU」或「CPU」，
+  分别对应热成像超分用的处理器、Anime4K、AI 上色或普通路径。打档刷新按钮缩到刚好放下文字。
+  这取代 2.17.2 加在 fps 下方的「SR NPU」——那个因为程序错误其实从没显示过。
+- 热成像超分跟不上时先把 v7 换成 v6，再逐级降一档。
+- Debug 画面多了界面每帧耗时和内存回收次数。
 
 ### 2.17.10 — 2026-12-13
 - **所有手机都用 v7 超分。** 更锐利的 v7 原本只在 NPU 跑得动的手机上使用（2.16 起），现在
