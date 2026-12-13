@@ -168,7 +168,7 @@ private fun PlaybackImage(
     }) {
         drawImage(image, dstSize = IntSize(dispW, dispH), filterQuality = FilterQuality.Low)
         fun label(c: Offset, color: Color, v: Float) {
-            val label = "%.1f°C".format(v)
+            val label = com.magnity.viewer.pipeline.TempUnit.fmt(v)
             labelPaint.color = color.toArgb()
             val tw = labelPaint.measureText(label)
             val tx = (c.x + 24f).coerceAtMost(size.width - tw - 4f)

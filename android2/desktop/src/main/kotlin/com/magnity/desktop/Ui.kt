@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.magnity.viewer.pipeline.Palettes
+import com.magnity.viewer.pipeline.TempUnit
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -243,7 +244,7 @@ private fun ReadoutChip(k: String, v: Float?, col: Color) {
         Spacer(Modifier.width(6.dp))
         Text(k, fontSize = 12.sp, color = Color.Gray)
         Spacer(Modifier.width(6.dp))
-        Text(v?.let { "%.2f °C".format(it) } ?: "—", fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+        Text(v?.let { TempUnit.fmt(it, 2, space = true) } ?: "—", fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -349,11 +350,11 @@ private fun Picture(p: Player) {
                   dstSize = IntSize(rect.width.toInt(), rect.height.toInt()),
                   filterQuality = if (p.look.smooth) FilterQuality.Low else FilterQuality.None)
         fun pos(x: Int, y: Int) = Offset(rect.left + (x + 0.5f) / d.w * rect.width, rect.top + (y + 0.5f) / d.h * rect.height)
-        marker(tm, pos(d.maxPos % d.w, d.maxPos / d.w), Color(0xFFFF5040), "%.1f".format(d.max), rect)
-        marker(tm, pos(d.minPos % d.w, d.minPos / d.w), Color(0xFF40A0FF), "%.1f".format(d.min), rect)
+        marker(tm, pos(d.maxPos % d.w, d.maxPos / d.w), Color(0xFFFF5040), TempUnit.num(d.max), rect)
+        marker(tm, pos(d.minPos % d.w, d.minPos / d.w), Color(0xFF40A0FF), TempUnit.num(d.min), rect)
         cross(Offset(rect.center.x, rect.center.y), Color.White, 10f)
         p.spot?.let { (x, y) ->
-            d.at(x, y)?.let { v -> cross(pos(x, y), Color(0xFFFFE040), 8f); label(tm, pos(x, y), "%.2f °C".format(v), rect) }
+            d.at(x, y)?.let { v -> cross(pos(x, y), Color(0xFFFFE040), 8f); label(tm, pos(x, y), TempUnit.fmt(v, 2, space = true), rect) }
         }
         fun at(x: Float, y: Float) = Offset(rect.left + x / d.w * rect.width, rect.top + y / d.h * rect.height)
         p.rois.forEachIndexed { i, b ->
@@ -362,7 +363,7 @@ private fun Picture(p: Player) {
             drawRect(Color.Black, tl, Size(br.x - tl.x, br.y - tl.y), style = Stroke(3f))
             drawRect(col, tl, Size(br.x - tl.x, br.y - tl.y), style = Stroke(1.5f))
             val st = Analysis.stats(d.raw, d.w, d.h, b)
-            label(tm, Offset(tl.x, tl.y + 4f), "R${i + 1} %.1f".format(st.mean), rect, col)
+            label(tm, Offset(tl.x, tl.y + 4f), "R${i + 1} " + TempUnit.num(st.mean), rect, col)
         }
         p.line?.let { l ->
             val a = at(l.ax, l.ay); val b = at(l.bx, l.by)
@@ -378,7 +379,7 @@ private fun Picture(p: Player) {
             else drawLine(Color.White, a, b, 1.5f, pathEffect = dash)
         }
         p.hover?.let { (x, y) ->
-            if (p.spot != p.hover) d.at(x, y)?.let { v -> label(tm, pos(x, y), "%.2f °C".format(v), rect) }
+            if (p.spot != p.hover) d.at(x, y)?.let { v -> label(tm, pos(x, y), TempUnit.fmt(v, 2, space = true), rect) }
         }
         colourBar(tm, rect, d.lo, d.hi, Palettes.lut(p.look.palette, d.gamma))
     }
@@ -419,8 +420,8 @@ private fun DrawScope.colourBar(tm: TextMeasurer, pic: Rect, lo: Float, hi: Floa
         drawRect(Color(c or (0xFF shl 24)), Offset(x, top + i * h / n), Size(BAR_W, h / n + 1f))
     }
     drawRect(Color.Gray, Offset(x, top), Size(BAR_W, h), style = Stroke(1f))
-    val hiT = tm.measure("%.1f".format(hi), labelStyle)
-    val loT = tm.measure("%.1f".format(lo), labelStyle)
+    val hiT = tm.measure(TempUnit.num(hi), labelStyle)
+    val loT = tm.measure(TempUnit.num(lo), labelStyle)
     drawText(hiT, topLeft = Offset(x + BAR_W + 4f, top))
     drawText(loT, topLeft = Offset(x + BAR_W + 4f, top + h - loT.size.height))
 }
@@ -537,8 +538,8 @@ private fun DisplayPage(p: Player) {
     Section(S.range)
     SwitchRow(S.auto, look.auto) { p.look = look.copy(auto = it) }
     if (!look.auto) {
-        NumberField(S.low, look.lo) { p.look = look.copy(lo = it) }
-        NumberField(S.high, look.hi) { p.look = look.copy(hi = it) }
+        TempField(S.low, look.lo) { p.look = look.copy(lo = it) }
+        TempField(S.high, look.hi) { p.look = look.copy(hi = it) }
     }
     d?.let { TextButton(onClick = { p.look = look.copy(auto = false, lo = round1(it.lo), hi = round1(it.hi)) }) { Text(S.useCurrent) } }
 
@@ -584,7 +585,7 @@ private fun MeasurePage(p: Player) {
     Text(when (p.tool) { Tool.SPOT -> S.spotHint; Tool.ROI -> S.roiHint; Tool.LINE -> S.lineHint }, fontSize = 12.sp, color = Color.Gray)
     p.spot?.let { (x, y) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${S.spot} ($x, $y) " + (d?.at(x, y)?.let { "%.2f °C".format(it) } ?: ""),
+            Text("${S.spot} ($x, $y) " + (d?.at(x, y)?.let { TempUnit.fmt(it, 2, space = true) } ?: ""),
                  fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
             TextButton(onClick = { p.spot = null }) { Text("×") }
         }
@@ -594,7 +595,7 @@ private fun MeasurePage(p: Player) {
             Box(Modifier.size(8.dp).background(Color(Analysis.ROI_COLOURS[i % Analysis.ROI_COLOURS.size] or (0xFF shl 24)), RoundedCornerShape(4.dp)))
             Spacer(Modifier.width(6.dp))
             val st = d?.let { Analysis.stats(it.raw, it.w, it.h, b) }
-            Text("R${i + 1} " + (st?.let { "${S.mean} %.2f  ↑%.1f ↓%.1f".format(it.mean, it.max, it.min) } ?: ""),
+            Text("R${i + 1} " + (st?.let { "${S.mean} ${TempUnit.num(it.mean, 2)}  ↑${TempUnit.num(it.max)} ↓${TempUnit.num(it.min)}" } ?: ""),
                  fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
             TextButton(onClick = { p.rois.removeAt(i) }) { Text("×") }
         }
@@ -602,7 +603,7 @@ private fun MeasurePage(p: Player) {
     p.line?.let { l ->
         val prof = d?.let { Analysis.profile(it.raw, it.w, it.h, l) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("A→B %.0f px".format(l.length) + (prof?.let { "  ↑%.1f ↓%.1f".format(it.max(), it.min()) } ?: ""),
+            Text("A→B %.0f px".format(l.length) + (prof?.let { "  ↑${TempUnit.num(it.max())} ↓${TempUnit.num(it.min())}" } ?: ""),
                  fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
             TextButton(onClick = { p.line = null }) { Text("×") }
         }
@@ -655,7 +656,7 @@ private fun QualityPage(p: Player) {
     // flat field: a bigger / add-on lens's ring, per camera (learnt on the live picture)
     if (p.live != null) {
         SwitchRow(S.flatField, p.flatFieldOn && p.flatField != null) { p.setFlatOn(it) }
-        p.flatField?.let { Text(S.flatSaved("%.1f".format(it.spanC)), fontSize = 11.sp, color = Color(0xFF58A6FF)) }
+        p.flatField?.let { Text(S.flatSaved(TempUnit.fmtDelta(it.spanC)), fontSize = 11.sp, color = Color(0xFF58A6FF)) }
         Text(S.flatHint, fontSize = 11.sp, color = Color.Gray)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { p.startFlatCapture() }, enabled = !p.flatCapturing) {
@@ -673,6 +674,12 @@ private fun QualityPage(p: Player) {
 private fun SettingsPage(p: Player, onOpen: () -> Unit, onRecordDir: () -> Unit) {
     Section(S.languageTitle)
     for (c in S.LANGUAGES) RadioRow(S.languageName(c), S.language == c) { S.pickLanguage(c) }
+
+    Section(S.tempUnitTitle)
+    for (f in listOf(false, true))
+        RadioRow(if (f) "°F (Fahrenheit)" else "°C (Celsius)", TempUnit.fahrenheit == f) {
+            TempUnit.fahrenheit = f; Settings.fahrenheit = f
+        }
 
     Section(S.folders)
     Text(S.recordFolderTitle, fontSize = 12.sp, color = Color.Gray)
@@ -746,7 +753,7 @@ private fun EmissivitySection(p: Player) {
             }
         }
     }
-    NumberField(S.reflected, look.reflected) { p.look = look.copy(reflected = it) }
+    TempField(S.reflected, look.reflected) { p.look = look.copy(reflected = it) }
     Text(S.emisSource(base), fontSize = 11.sp, color = Color.Gray)
     Text(S.emisHint, fontSize = 11.sp, color = Color.Gray)
 }
@@ -776,8 +783,8 @@ private fun Charts(p: Player) {
                 drawRect(Color(lut[v] or (0xFF shl 24)), Offset(i * bw, bottom - 4f), Size(bw, 4f))
             }
             drawText(tm.measure(S.histogram, small), topLeft = Offset(0f, 0f))
-            drawText(tm.measure("%.1f".format(lo), small), topLeft = Offset(0f, bottom + 1f))
-            val hiT = tm.measure("%.1f °C".format(hi), small)
+            drawText(tm.measure(TempUnit.num(lo), small), topLeft = Offset(0f, bottom + 1f))
+            val hiT = tm.measure(TempUnit.fmt(hi, 1, space = true), small)
             drawText(hiT, topLeft = Offset(size.width - hiT.size.width, bottom + 1f))
         }
         Spacer(Modifier.width(12.dp))
@@ -796,8 +803,8 @@ private fun Charts(p: Player) {
                 prev?.let { drawLine(Color.White, it, pt, 1.5f) }
                 prev = pt
             }
-            drawText(tm.measure("%.1f".format(mx), small), topLeft = Offset(0f, top))
-            drawText(tm.measure("%.1f".format(mn), small), topLeft = Offset(0f, bottom - 14f))
+            drawText(tm.measure(TempUnit.num(mx), small), topLeft = Offset(0f, top))
+            drawText(tm.measure(TempUnit.num(mn), small), topLeft = Offset(0f, bottom - 14f))
             drawText(tm.measure("A", small), topLeft = Offset(left, bottom + 1f))
             val bT = tm.measure("B  %.0f px".format(l.length), small)
             drawText(bT, topLeft = Offset(size.width - bT.size.width, bottom + 1f))
@@ -838,10 +845,19 @@ private fun SwitchRow(label: String, on: Boolean, set: (Boolean) -> Unit) {
 private fun NumberField(label: String, value: Float, set: (Float) -> Unit) {
     var text by remember { mutableStateOf("%.1f".format(value)) }
     // set from outside (Use current): show it; typing that parses to the same value stays as typed
-    LaunchedEffect(value) { if (text.replace(',', '.').toFloatOrNull() != value) text = "%.1f".format(value) }
+    LaunchedEffect(value) {
+        // within rounding: a °F value typed in comes back from °C a hair off
+        if (text.replace(',', '.').toFloatOrNull()?.let { kotlin.math.abs(it - value) < 0.005f } != true)
+            text = "%.1f".format(value)
+    }
     OutlinedTextField(text, { s -> text = s; s.replace(',', '.').toFloatOrNull()?.let(set) },
                       label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 }
+
+/** A [NumberField] for a temperature kept in °C, typed and shown in the chosen unit. */
+@Composable
+private fun TempField(label: String, valueC: Float, set: (Float) -> Unit) =
+    NumberField(label, TempUnit.value(valueC)) { set(TempUnit.toC(it)) }
 
 /** Asks for the MAG160 SDK (libcoresdk.so, or the APK carrying it); true once it is in place. */
 private fun pickSdk(p: Player): Boolean {

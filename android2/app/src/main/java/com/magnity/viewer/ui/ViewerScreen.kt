@@ -78,6 +78,7 @@ import com.magnity.viewer.pipeline.Fusion
 import com.magnity.viewer.pipeline.FusionCalibration
 import com.magnity.viewer.pipeline.Palettes
 import com.magnity.viewer.pipeline.SrTier
+import com.magnity.viewer.pipeline.TempUnit
 import com.magnity.viewer.usb.Gain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -273,7 +274,9 @@ private fun GainChip(vm: ViewerViewModel) {
                 val sub = when (m) {
                     GainMode.HIGH -> vm.gainSpanText(Gain.HIGH)
                     GainMode.LOW -> vm.gainSpanText(Gain.LOW)
-                    GainMode.AUTO -> stringResource(R.string.gain_auto_hint)
+                    GainMode.AUTO -> stringResource(R.string.gain_auto_hint,
+                        TempUnit.fmt(ViewerViewModel.GAIN_UP_C, 0, space = true),
+                        TempUnit.fmt(ViewerViewModel.GAIN_DOWN_C, 0, space = true))
                 }
                 DropdownMenuItem(
                     text = {
@@ -825,7 +828,7 @@ private fun ThermalImage(
         // pushed onto the picture's edge)
         fun onScreen(c: Offset) = c.x >= 0f && c.y >= 0f && c.x <= size.width && c.y <= size.height
         fun label(c: Offset, color: Color, v: Float) {
-            val label = "%.1f°C".format(v)
+            val label = TempUnit.fmt(v)
             labelPaint.color = color.toArgb()
             val tw = labelPaint.measureText(label)
             val asc = -labelPaint.ascent(); val desc = labelPaint.descent()
@@ -964,8 +967,8 @@ private fun RangeBar(
             val by = cy + r + with(density) { 13.dp.toPx() }
 
             labelPaint.color = DIM.toArgb()
-            val domLoTxt = "%.0f°C".format(domLo)
-            val domHiTxt = "%.0f°C".format(domHi)
+            val domLoTxt = TempUnit.fmt(domLo, 0)
+            val domHiTxt = TempUnit.fmt(domHi, 0)
             val domLoW = labelPaint.measureText(domLoTxt)
             val domHiW = labelPaint.measureText(domHiTxt)
             c.nativeCanvas.drawText(domLoTxt, 0f, by, labelPaint)
@@ -973,13 +976,13 @@ private fun RangeBar(
 
             val gap = with(density) { 6.dp.toPx() }
             labelPaint.color = HOT.copy(alpha = a).toArgb()
-            val hiTxt = "%.1f".format(hi)
+            val hiTxt = TempUnit.num(hi)
             val hiW = labelPaint.measureText(hiTxt)
             c.nativeCanvas.drawText(hiTxt, (xHi - hiW / 2f).clampTo(0f, size.width - hiW),
                                     ty, labelPaint)
 
             labelPaint.color = COLD.copy(alpha = a).toArgb()
-            val loTxt = "%.1f".format(lo)
+            val loTxt = TempUnit.num(lo)
             val loW = labelPaint.measureText(loTxt)
             c.nativeCanvas.drawText(loTxt,
                 (xLo - loW / 2f).clampTo(domLoW + gap, size.width - domHiW - gap - loW),
@@ -1042,13 +1045,13 @@ internal fun ColorBar(palette: String, gamma: Float, lo: Float, hi: Float, modif
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            Text("%.1f°C".format(lo), color = Color(0xFFC9D1D9), fontSize = 12.sp)
+            Text(TempUnit.fmt(lo), color = Color(0xFFC9D1D9), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text("%.1f".format((lo + hi) / 2f) +
+            Text(TempUnit.num((lo + hi) / 2f) +
                      (if (onGamma != null) "  γ%.2f".format(gamma) else ""),
                  color = Color(0xFFC9D1D9), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text("%.1f°C".format(hi), color = Color(0xFFC9D1D9), fontSize = 12.sp)
+            Text(TempUnit.fmt(hi), color = Color(0xFFC9D1D9), fontSize = 12.sp)
         }
     }
     if (onAuto != null) {
@@ -1070,7 +1073,7 @@ internal fun Readout(label: String, value: Float?, color: Color, on: Boolean,
     val c = if (on) color else color.copy(alpha = 0.35f)
     Column(Modifier.clickable(onClick = onClick)) {
         Text(label, color = c, fontSize = 11.sp, maxLines = 1, softWrap = false)
-        Text(value?.let { "%.1f°C".format(it) } ?: "--", color = c, fontSize = 20.sp,
+        Text(value?.let { TempUnit.fmt(it) } ?: "--", color = c, fontSize = 20.sp,
              maxLines = 1, softWrap = false)
     }
 }
@@ -1217,6 +1220,14 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
         }
 
         HorizontalDivider(color = Color(0xFF30363D))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.temp_unit), color = FG, modifier = Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Chip("°C", !vm.fahrenheit, Modifier.width(56.dp)) { vm.fahrenheit = false }
+                Chip("°F", vm.fahrenheit, Modifier.width(56.dp)) { vm.fahrenheit = true }
+            }
+        }
 
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1491,7 +1502,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
         // auto range floor: what it is and which way to turn it, right under the slider
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.min_span), color = FG, modifier = Modifier.weight(1f))
-            Text("%.1f °C".format(vm.minSpan), color = DIM, fontSize = 11.sp)
+            Text(TempUnit.fmtDelta(vm.minSpan), color = DIM, fontSize = 11.sp)
         }
         Slider(vm.minSpan, onValueChange = { vm.minSpan = (it * 10f).roundToInt() / 10f },
                valueRange = 0.2f..3f, steps = 27)
@@ -1560,7 +1571,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.flat_field), color = FG)
                 vm.flatField?.let {
-                    Text(stringResource(R.string.flat_field_saved, "%.1f".format(it.spanC)),
+                    Text(stringResource(R.string.flat_field_saved, TempUnit.fmtDelta(it.spanC)),
                          color = ACCENT, fontSize = 10.sp)
                 }
                 Text(stringResource(R.string.flat_field_hint), color = DIM, fontSize = 10.sp)

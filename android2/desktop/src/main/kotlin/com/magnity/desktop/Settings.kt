@@ -57,6 +57,11 @@ object Settings {
         get() = p.getBoolean("flat_field_on", true)
         set(v) = p.putBoolean("flat_field_on", v)
 
+    /** Temperatures shown in °F (display only; see TempUnit). */
+    var fahrenheit: Boolean
+        get() = p.getBoolean("temp_f", false)
+        set(v) = p.putBoolean("temp_f", v)
+
     /** Flat fields (FlatField.encode) per camera key, as files: a 256×192 one is longer than
      *  a preference may be (8 KB). %APPDATA%\LibreTherm\flat, else ~/.config/LibreTherm/flat. */
     private val flatDir: java.io.File

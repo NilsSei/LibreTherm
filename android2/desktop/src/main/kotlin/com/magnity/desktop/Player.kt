@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.magnity.viewer.pipeline.FlatField
+import com.magnity.viewer.pipeline.TempUnit
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
@@ -414,13 +415,13 @@ class Player(private val scope: CoroutineScope) {
             flatCapturing = false
             val f = res.field
             if (f == null) {
-                flatNote = if (res.moved) S.flatMoved("%.1f".format(res.movedC)) else S.flatFailed("%.0f".format(res.spanC))
+                flatNote = if (res.moved) S.flatMoved(TempUnit.fmtDelta(res.movedC)) else S.flatFailed(TempUnit.fmtDelta(res.spanC, 0))
                 return@launch
             }
             Settings.setFlatField(key, f.encode())
             flatField = f; flatNow = f
             setFlatOn(true)
-            flatNote = if (res.small) S.flatSmall("%.2f".format(f.spanC)) else S.flatDone("%.1f".format(f.spanC))
+            flatNote = if (res.small) S.flatSmall(TempUnit.fmtDelta(f.spanC, 2)) else S.flatDone(TempUnit.fmtDelta(f.spanC))
         }
     }
 

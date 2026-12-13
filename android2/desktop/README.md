@@ -27,6 +27,8 @@ through its factory SDK run in an ARM64 emulator (`native/magbridge/`,
   reflected (surroundings) temperature. It is converted on this computer (8–14 µm band
   radiance) — nothing is written to a camera — and applies to the picture, every readout,
   snapshots and CSVs. Recordings keep the camera's own readings and ε.
+- **°C / °F** (Settings): the unit every reading, label and typed temperature uses. CSVs
+  and recordings stay in °C.
 - **Orientation**: ↺ / ↻ turn the picture 90°, **Mirror** flips it left–right (the phone's
   order: turn, then mirror). Remembered for recordings and for each camera; the readouts, marks,
   snapshots and CSVs use the turned picture, and a recording is saved turned as shown, as the

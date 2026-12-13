@@ -27,6 +27,7 @@ kotlin {
             "com/magnity/viewer/pipeline/Palettes.kt",
             "com/magnity/viewer/pipeline/ImageOps.kt",
             "com/magnity/viewer/pipeline/TemporalDenoise.kt",
+            "com/magnity/viewer/pipeline/TempUnit.kt",      // °C / °F, display only
             "com/magnity/viewer/pipeline/FlatField.kt",     // a bigger lens's ring, per camera
             "com/magnity/viewer/pipeline/DetailEnhance.kt",
             "com/magnity/viewer/pipeline/AutoDisplay.kt",   // auto range glide, AUTO γ

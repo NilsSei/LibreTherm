@@ -40,6 +40,7 @@ import com.magnity.viewer.pipeline.FlatField
 import com.magnity.viewer.pipeline.FrameInterp
 import com.magnity.viewer.pipeline.Fusion
 import com.magnity.viewer.pipeline.FusionCalibration
+import com.magnity.viewer.pipeline.TempUnit
 import com.magnity.viewer.pipeline.ImageOps
 import com.magnity.viewer.pipeline.AutoGamma
 import com.magnity.viewer.pipeline.RangeGlide
@@ -183,9 +184,9 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
         /** AUTO gain (InfiRay's autoGainSwitch values): high → low when this share of the
          *  pixels is above GAIN_UP_C, low → high when this share is below GAIN_DOWN_C, each
          *  held for GAIN_TRIGGER_MS; no new switch within GAIN_HOLD_MS of the last one. */
-        private const val GAIN_UP_C = 130f
+        const val GAIN_UP_C = 130f
         private const val GAIN_UP_SHARE = 0.10f
-        private const val GAIN_DOWN_C = 110f
+        const val GAIN_DOWN_C = 110f
         private const val GAIN_DOWN_SHARE = 0.95f
         private const val GAIN_TRIGGER_MS = 5000L
         private const val GAIN_HOLD_MS = 7000L
@@ -418,15 +419,15 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
             flatCapturing = false
             val f = res.field
             if (f == null) {
-                notice = if (res.moved) str(R.string.n_flat_moved, "%.1f".format(res.movedC))
-                         else str(R.string.n_flat_failed, "%.0f".format(res.spanC))
+                notice = if (res.moved) str(R.string.n_flat_moved, TempUnit.fmtDelta(res.movedC))
+                         else str(R.string.n_flat_failed, TempUnit.fmtDelta(res.spanC, 0))
                 return@launch
             }
             prefs.edit().putString(key, f.encode()).apply()
             flatField = f
             flatFieldOn = true
-            notice = if (res.small) str(R.string.n_flat_small, "%.2f".format(f.spanC))
-                     else str(R.string.n_flat_done, "%.1f".format(f.spanC))
+            notice = if (res.small) str(R.string.n_flat_small, TempUnit.fmtDelta(f.spanC, 2))
+                     else str(R.string.n_flat_done, TempUnit.fmtDelta(f.spanC))
         }
     }
 
@@ -446,6 +447,8 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     var autoFocus by pref("auto_focus", true)
     var showMinRoi by pref("show_min", true)
     var showCenter by pref("show_center", true)
+    /** Temperatures shown in °F (display only; see [TempUnit]). */
+    var fahrenheit by pref("temp_f", false) { TempUnit.fahrenheit = it }
     /** Target emissivity handed to the SDK, (0, 1]; applied on connect and on change. */
     var emissivity: Float by pref("emissivity", 1.0f, onSet = { applyEmissivity() })
     /** Write the phone's location into snapshots and videos (needs precise location). */
@@ -683,6 +686,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
         { k, d -> getString(k, d) ?: d }, { k, v -> putString(k, v) })
 
     init {
+        TempUnit.fahrenheit = fahrenheit
         // permission may have been revoked in system settings since the last run
         if (geotag && !hasLocationPermission()) geotag = false else updateLocationUpdates()
         if (fusionOn && !hasCameraPermission()) fusionOn = false else updateFusionCamera()
@@ -1066,7 +1070,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "−20…150 °C" for [g] on the connected camera, "" when it has no such gain. */
     fun gainSpanText(g: Gain): String =
-        gainSpans[g]?.let { "%.0f…%.0f °C".format(it.start, it.endInclusive) } ?: ""
+        gainSpans[g]?.let { TempUnit.num(it.start, 0) + "…" + TempUnit.fmt(it.endInclusive, 0, space = true) } ?: ""
 
     /**
      * AUTO, per frame on the stage A thread, with InfiRay's own `autoGainSwitch`
