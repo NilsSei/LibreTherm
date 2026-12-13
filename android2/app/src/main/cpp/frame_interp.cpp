@@ -15,14 +15,23 @@
 // Occlusion: where the two half-way samples disagree in temperature, one of them sees
 // something the other does not; the blend then leans on the newer frame, which keeps a
 // moving edge from leaving a ghost.
+//
+// Warp: 4 output pixels at a time with vector arithmetic (NEON on the phone, SSE on a PC,
+// from GCC / Clang vector extensions) where their source pixels lie side by side, which a
+// smooth flow gives almost everywhere; the plain per-pixel code elsewhere. Same output bit
+// for bit (desktop/native/tests: frame_interp_test).
 
+#ifndef FRAME_INTERP_NO_JNI     // the native tests include this file without JNI
 #include <jni.h>
+#endif
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -342,6 +351,71 @@ inline uint32_t sampleArgb(const uint32_t* px, int W, int H, float x, float y) {
     return lerpPacked(lerpPacked(r0[x0], r0[x1], fx), lerpPacked(r1[x0], r1[x1], fx), fy);
 }
 
+/** One output pixel of the warp: [prev] at −(dx, dy), [cur] at +(dx, dy), blended by wc/256. */
+inline uint32_t warpPixel(const uint32_t* prev, const uint32_t* cur, int W, int H, int X, int Y,
+                          float dx, float dy, uint32_t wc) {
+    const uint32_t p0 = sampleArgb(prev, W, H, X - dx, Y - dy);
+    const uint32_t p1 = sampleArgb(cur, W, H, X + dx, Y + dy);
+    return 0xFF000000u | lerpPacked(p0, p1, wc);
+}
+
+#if defined(__GNUC__) && !defined(FRAME_INTERP_SCALAR)    // GCC, Clang (NDK, MinGW, Linux)
+#define FRAME_INTERP_VEC 1
+typedef uint32_t u32x4 __attribute__((vector_size(16)));
+typedef int32_t i32x4 __attribute__((vector_size(16)));
+typedef float f32x4 __attribute__((vector_size(16)));
+typedef uint16_t u16x8 __attribute__((vector_size(16)));
+
+#ifdef FRAME_INTERP_COUNT       // the tests: how many groups of 4 took the vector path
+std::atomic<long> gVecGroups{0}, gPlainGroups{0};
+#endif
+
+inline u32x4 load4(const uint32_t* p) { u32x4 v; std::memcpy(&v, p, sizeof v); return v; }
+inline f32x4 load4(const float* p) { f32x4 v; std::memcpy(&v, p, sizeof v); return v; }
+
+/** [lerpPacked] on 4 pixels, a channel per 16-bit lane (255·256 fits): the multiplies are
+ *  16-bit, which SSE2 has (it has no 32-bit one) and NEON does 8 at a time. Alpha comes out
+ *  as a blend too, not 0: only the RGB of a result is used. */
+inline u32x4 lerpPacked4(u32x4 a, u32x4 b, u32x4 f) {
+    const u16x8 F = (u16x8)(f | f << 16), NF = (u16x8)((256u - f) | (256u - f) << 16);
+    const u16x8 A = (u16x8)a, B = (u16x8)b;
+    const u16x8 lo = ((A & 0xFF) * NF + (B & 0xFF) * F) >> 8;          // B, R
+    const u16x8 hi = ((A >> 8) * NF + (B >> 8) * F) & 0xFF00;          // G, A
+    return (u32x4)(lo | hi);
+}
+
+/**
+ * [sampleArgb] at 4 points, with the same arithmetic per lane, when their left columns are
+ * consecutive (x0, x0+1, x0+2, x0+3), they share a row y0, and neither x0+4 nor y0+1 is
+ * past the edge (so no lane's right / lower neighbour is clamped): then the 4 pixels and
+ * their neighbours are 2 rows of 5 side by side. False otherwise (nothing written).
+ */
+inline bool sample4(const uint32_t* px, int W, int H, f32x4 x, f32x4 y, u32x4& out) {
+    const f32x4 zero = {0.f, 0.f, 0.f, 0.f};
+    const f32x4 xMax = zero + (float)(W - 1), yMax = zero + (float)(H - 1);
+    x = x < zero ? zero : x;                // std::max(x, 0.f) …
+    x = xMax < x ? xMax : x;                // … std::min(·, W − 1), as in sampleArgb
+    y = y < zero ? zero : y;
+    y = yMax < y ? yMax : y;
+    const i32x4 x0 = __builtin_convertvector(x, i32x4);
+    const i32x4 y0 = __builtin_convertvector(y, i32x4);
+    const int bx = x0[0], by = y0[0];
+    if (bx + 4 > W - 1 || by + 1 > H - 1) return false;
+    const i32x4 step = {0, 1, 2, 3};
+    const i32x4 off = (x0 - step - bx) | (y0 - by);    // all 0 when consecutive on one row
+    uint64_t o2[2];
+    std::memcpy(o2, &off, sizeof o2);
+    if (o2[0] | o2[1]) return false;
+    const u32x4 fx = (u32x4)__builtin_convertvector((x - __builtin_convertvector(x0, f32x4)) * 256.f + 0.5f, i32x4);
+    const u32x4 fy = (u32x4)__builtin_convertvector((y - __builtin_convertvector(y0, f32x4)) * 256.f + 0.5f, i32x4);
+    const uint32_t* r0 = px + (size_t)by * W + bx;
+    const uint32_t* r1 = r0 + W;
+    out = lerpPacked4(lerpPacked4(load4(r0), load4(r0 + 1), fx),
+                      lerpPacked4(load4(r1), load4(r1 + 1), fx), fy);
+    return true;
+}
+#endif
+
 /**
  * The frame half-way between two display frames. [p0]/[p1] are the fields they were
  * upscaled from, normalised to the display range; [st] gets {flow ms, warp ms, share of
@@ -411,10 +485,12 @@ bool interpolate(Workspace& ws, const int32_t* prevPx, const int32_t* curPx,
     }
     auto rows = [&](int yBegin, int yEnd) {
         // per output row: the flow and blend weight interpolated between two field rows
-        // once, in output pixels, so the per-pixel work is one horizontal lerp
+        // once, then out to every output column, so the per-pixel work is the two samples
         // (per thread — each band runs on its own thread — and kept between frames)
-        thread_local std::vector<float> rdx, rdy, rwc;
+        thread_local std::vector<float> rdx, rdy, rwc, dxs, dys;
+        thread_local std::vector<uint32_t> wcs;
         rdx.resize(w); rdy.resize(w); rwc.resize(w);
+        dxs.resize(W); dys.resize(W); wcs.resize(W);
         for (int Y = yBegin; Y < yEnd; Y++) {
             const float ly = std::min(std::max((Y + 0.5f) / sy - 0.5f, 0.f), (float)(h - 1));
             const int r0 = (int)ly, r1 = std::min(r0 + 1, h - 1);
@@ -425,17 +501,38 @@ bool interpolate(Workspace& ws, const int32_t* prevPx, const int32_t* curPx,
                 rdy[x] = 0.5f * sy * (fy[k0] + (fy[k1] - fy[k0]) * t);
                 rwc[x] = 256.f * (wCur[k0] + (wCur[k1] - wCur[k0]) * t);
             }
-            uint32_t* o = reinterpret_cast<uint32_t*>(out) + (size_t)Y * W;
             for (int X = 0; X < W; X++) {
                 const int a = cx0[X], b = cx1[X];
                 const float u = cfx[X];
-                const float dx = rdx[a] + (rdx[b] - rdx[a]) * u;
-                const float dy = rdy[a] + (rdy[b] - rdy[a]) * u;
-                const uint32_t wc = (uint32_t)(rwc[a] + (rwc[b] - rwc[a]) * u + 0.5f);
-                const uint32_t p0 = sampleArgb(prev, W, H, X - dx, Y - dy);
-                const uint32_t p1 = sampleArgb(cur, W, H, X + dx, Y + dy);
-                o[X] = 0xFF000000u | lerpPacked(p0, p1, wc);
+                dxs[X] = rdx[a] + (rdx[b] - rdx[a]) * u;
+                dys[X] = rdy[a] + (rdy[b] - rdy[a]) * u;
+                wcs[X] = (uint32_t)(rwc[a] + (rwc[b] - rwc[a]) * u + 0.5f);
             }
+            uint32_t* o = reinterpret_cast<uint32_t*>(out) + (size_t)Y * W;
+            int X = 0;
+#ifdef FRAME_INTERP_VEC
+            const f32x4 lane = {0.f, 1.f, 2.f, 3.f};
+            const f32x4 yv = f32x4{0.f, 0.f, 0.f, 0.f} + (float)Y;
+            for (; X + 4 <= W; X += 4) {
+                const f32x4 xv = lane + (float)X;
+                const f32x4 dx = load4(&dxs[X]), dy = load4(&dys[X]);
+                u32x4 p0, p1;
+                if (sample4(prev, W, H, xv - dx, yv - dy, p0) && sample4(cur, W, H, xv + dx, yv + dy, p1)) {
+                    const u32x4 v = 0xFF000000u | lerpPacked4(p0, p1, load4(&wcs[X]));
+                    std::memcpy(o + X, &v, sizeof v);
+#ifdef FRAME_INTERP_COUNT
+                    gVecGroups.fetch_add(1, std::memory_order_relaxed);
+#endif
+                } else {
+                    for (int k = X; k < X + 4; k++)
+                        o[k] = warpPixel(prev, cur, W, H, k, Y, dxs[k], dys[k], wcs[k]);
+#ifdef FRAME_INTERP_COUNT
+                    gPlainGroups.fetch_add(1, std::memory_order_relaxed);
+#endif
+                }
+            }
+#endif
+            for (; X < W; X++) o[X] = warpPixel(prev, cur, W, H, X, Y, dxs[X], dys[X], wcs[X]);
         }
     };
     // the CPU is mostly idle while the GPU runs the upscaler: split the rows
@@ -447,6 +544,7 @@ bool interpolate(Workspace& ws, const int32_t* prevPx, const int32_t* curPx,
 
 }  // namespace
 
+#ifndef FRAME_INTERP_NO_JNI
 /**
  * prevField / curField  w·h °C (the fields the two display frames were upscaled from)
  * lo / hi               the current frame's display range: both fields are normalised by it
@@ -509,3 +607,4 @@ Java_com_magnity_viewer_pipeline_FrameInterp_nativeInterpolate(
     env->SetFloatArrayRegion(jstats, 0, 4, st);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
+#endif  // FRAME_INTERP_NO_JNI

@@ -43,6 +43,7 @@ import com.magnity.viewer.pipeline.NcnnAlignNet
 import com.magnity.viewer.pipeline.LiteRtAlign
 import com.magnity.viewer.pipeline.NcnnGuidedSr
 import com.magnity.viewer.pipeline.NcnnUpscaler
+import com.magnity.viewer.pipeline.SrDevice
 import com.magnity.viewer.pipeline.Palettes
 import com.magnity.viewer.pipeline.SrModelDownloader
 import com.magnity.viewer.pipeline.SrTier
@@ -319,6 +320,45 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
         { k, d -> runCatching { SrTier.valueOf(getString(k, d.name)!!) }.getOrDefault(d) },
         { k, v -> putString(k, v.name) },
         onSet = { ncnnReload = true }); internal set
+
+    /** Where Thermal SR runs ([chooseSrDevice], the processor tag's menu). */
+    var srDevice by Persisted(prefs, "sr_device", SrDevice.AUTO,
+        { k, d -> runCatching { SrDevice.valueOf(getString(k, d.name)!!) }.getOrDefault(d) },
+        { k, v -> putString(k, v.name) },
+        onSet = { ncnnReload = true }); private set
+    /** What the processor menu can offer here; NPU and GPU are looked for when it first opens
+     *  ([findSrDevices]), not at start: that loads their runtimes. */
+    var srDevicesPresent by mutableStateOf(setOf(SrDevice.AUTO, SrDevice.CPU)); private set
+    private var srDevicesFound = false
+    /** The NPU picked by hand but not to be had has been said, for this pick. */
+    @Volatile private var srDeviceNoted = false
+
+    fun findSrDevices() {
+        if (srDevicesFound) return
+        srDevicesFound = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val npu = runCatching { LiteRtSr.npuAvailable(ctx) }.getOrDefault(false)
+            val gpu = NcnnUpscaler.gpuAvailable()
+            srDevicesPresent = buildSet {
+                add(SrDevice.AUTO)
+                if (npu) add(SrDevice.NPU)
+                if (gpu) add(SrDevice.GPU)
+                add(SrDevice.CPU)
+            }
+        }
+    }
+
+    /** The processor menu's pick. A fresh start for the speed guard, which may have stepped
+     *  down for the old processor: the full v7 model again (a size picked by hand stays). */
+    fun chooseSrDevice(d: SrDevice) {
+        if (d == srDevice) return
+        if (srSteppedForSpeed) srTier = SrTier.FULL
+        srSteppedForSpeed = false
+        srFullV6 = false
+        srDeviceNoted = false
+        srDevice = d                        // reloads the model
+    }
 
     /** The SR button's current choice ([upscale] 1 = [SrMode.NATIVE]). */
     val srMode: SrMode get() = if (upscale <= 1) SrMode.NATIVE else when (upscaler) {
@@ -1676,10 +1716,19 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     private fun openSr(w: Int, h: Int): NcnnUpscaler? {
         val ctx = getApplication<Application>()
         val tier = srTier
+        val dev = srDevice
         snapdragonApkHint(ctx)
-        return NcnnUpscaler.open(ctx, w, h, tier, useNpu = true, v6Full = srFullV6)
-            ?: if (tier != SrTier.FULL) NcnnUpscaler.open(ctx, w, h, SrTier.FULL, useNpu = true, v6Full = srFullV6)
-               else null
+        fun open(t: SrTier) = NcnnUpscaler.open(ctx, w, h, t,
+            useNpu = dev == SrDevice.AUTO || dev == SrDevice.NPU, v6Full = srFullV6,
+            useGpu = dev != SrDevice.CPU, npuEvenIfSlower = dev == SrDevice.NPU)
+        val u = open(tier) ?: if (tier != SrTier.FULL) open(SrTier.FULL) else null
+        // the NPU picked by hand but not to be had here (no NPU model for this camera, it
+        // draws differently, a smaller size picked): say so once; the tag shows what runs
+        if (u != null && dev == SrDevice.NPU && !u.npu && !srDeviceNoted) {
+            srDeviceNoted = true
+            notice = str(R.string.n_sr_npu_unused, if (u.vulkan) "GPU" else "CPU")
+        }
+        return u
     }
 
     /** The general APK on a Snapdragon whose NPU the Snapdragon APK uses (README: which

@@ -100,6 +100,8 @@ internal class LiteRtSr private constructor(
         private val models = HashMap<String, LiteRtSr>()
         /** Frame shapes that failed to compile or failed [NcnnUpscaler]'s check: not again. */
         private val refused = HashMap<String, String>()
+        /** Frame shapes where the NPU draws right but is not faster than ncnn: only by hand. */
+        private val slower = HashSet<String>()
 
         /** What happened with the NPU per frame shape, for the AI speed test. */
         val verdicts = LinkedHashMap<String, String>()
@@ -158,10 +160,10 @@ internal class LiteRtSr private constructor(
 
         /** The compiled model for this frame shape, or null (no NPU, no model, refused). */
         @Synchronized
-        fun obtain(ctx: Context, w: Int, h: Int): LiteRtSr? {
+        fun obtain(ctx: Context, w: Int, h: Int, evenIfSlower: Boolean = false): LiteRtSr? {
             val key = "${w}x$h"
+            if (key in refused || (key in slower && !evenIfSlower)) return null
             models[key]?.let { return it }
-            if (key in refused) return null
             if (runCatching { ctx.assets.open(asset(w, h)).close() }.isFailure) return null
             if (!npuAvailable(ctx)) return null
             val t0 = System.nanoTime()
@@ -191,6 +193,16 @@ internal class LiteRtSr private constructor(
             models.remove(key)?.close()
             if (key in refused) return                // keep the first reason
             refused[key] = why
+            verdicts[key] = "not used — $why"
+            Log.w(TAG, "Thermal SR $key on the NPU: $why")
+        }
+
+        /** Right but not faster: not used unless picked by hand ([obtain]'s evenIfSlower). */
+        @Synchronized
+        fun slower(w: Int, h: Int, why: String) {
+            val key = "${w}x$h"
+            models.remove(key)?.close()
+            slower += key
             verdicts[key] = "not used — $why"
             Log.w(TAG, "Thermal SR $key on the NPU: $why")
         }

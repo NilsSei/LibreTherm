@@ -192,6 +192,15 @@
     <string name="st_disconnected">未连接</string>
     <string name="st_paused_background">后台暂停</string>
     <string name="accel">加速</string>
+    <string name="accel_manual">手动</string>
+    <string name="sr_device_title">超分运算使用</string>
+    <string name="sr_device_auto">自动</string>
+    <string name="sr_device_auto_hint">NPU 通过检查且更快就用 NPU，否则 GPU，再否则 CPU</string>
+    <string name="sr_device_npu_hint">AI 芯片，通常最快</string>
+    <string name="sr_device_gpu_hint">图形芯片</string>
+    <string name="sr_device_cpu_hint">最慢，对比用</string>
+    <string name="sr_device_missing">这台手机没有</string>
+    <string name="n_sr_npu_unused">这里的 NPU 无法运行超分，改用 %1$s</string>
     <string name="st_uvc_needs_camera">UVC 相机 %1$s：Android 规定要先允许“相机”权限才能访问 USB —— 请点允许</string>
     <string name="st_uvc_camera_denied">相机权限被拒 —— 没有它 UVC 相机（Tiny2C）无法连接，请到系统设置的应用权限中开启</string>
     <string name="st_usb_denied">%1$s 的 USB 访问被拒 —— 重新插上相机会再询问</string>

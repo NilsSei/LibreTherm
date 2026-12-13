@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.magnity.viewer.R
+import com.magnity.viewer.pipeline.SrDevice
 import com.magnity.viewer.pipeline.Fusion
 import com.magnity.viewer.pipeline.FusionCalibration
 import com.magnity.viewer.pipeline.Palettes
@@ -105,19 +106,52 @@ internal val HAL_AF = Color(0xFF39C5CF)
 /** Height of the action and bottom-row buttons (Material's default is 40). */
 private val ACTION_H = 36.dp
 
-/** At the right end of the button row: which processor made the picture on screen ("Accel NPU");
- *  empty without a picture. */
+/** At the right end of the button row: which processor made the picture on screen ("Accel NPU",
+ *  "Manual GPU" while Thermal SR's processor is picked by hand); empty without a picture. Tap
+ *  for where Thermal SR runs. */
 @Composable
-private fun AccelTag(proc: String?, modifier: Modifier) {
-    Box(modifier.then(if (proc != null) Modifier.border(1.dp, Color(0xFF30363D), RoundedCornerShape(50))
+private fun AccelTag(vm: ViewerViewModel, proc: String?, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Box(Modifier.fillMaxSize()
+                .then(if (proc != null) Modifier.border(1.dp, Color(0xFF30363D), RoundedCornerShape(50))
+                          .clip(RoundedCornerShape(50))
+                          .clickable { vm.findSrDevices(); open = true }
                       else Modifier),
-        contentAlignment = Alignment.Center) {
-        val label = stringResource(R.string.accel)
-        if (proc != null) Text(buildAnnotatedString {
-            withStyle(SpanStyle(color = DIM, fontSize = 11.sp)) { append(label) }
-            append(" ")
-            withStyle(SpanStyle(color = ACCENT, fontSize = 14.sp, fontWeight = FontWeight.Bold)) { append(proc) }
-        }, maxLines = 1, softWrap = false)
+            contentAlignment = Alignment.Center) {
+            val manual = vm.srDevice != SrDevice.AUTO && vm.srMode == ViewerViewModel.SrMode.THERMAL
+            val label = stringResource(if (manual) R.string.accel_manual else R.string.accel)
+            if (proc != null) Text(buildAnnotatedString {
+                withStyle(SpanStyle(color = DIM, fontSize = 11.sp)) { append(label) }
+                append(" ")
+                withStyle(SpanStyle(color = ACCENT, fontSize = 14.sp, fontWeight = FontWeight.Bold)) { append(proc) }
+                withStyle(SpanStyle(color = DIM, fontSize = 11.sp)) { append(" ▾") }
+            }, maxLines = 1, softWrap = false)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(stringResource(R.string.sr_device_title), color = DIM, fontSize = 11.sp,
+                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            SrDevice.entries.forEach { d ->
+                val present = d in vm.srDevicesPresent
+                val sub = when {
+                    !present -> R.string.sr_device_missing
+                    d == SrDevice.AUTO -> R.string.sr_device_auto_hint
+                    d == SrDevice.NPU -> R.string.sr_device_npu_hint
+                    d == SrDevice.GPU -> R.string.sr_device_gpu_hint
+                    else -> R.string.sr_device_cpu_hint
+                }
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(if (d == SrDevice.AUTO) stringResource(R.string.sr_device_auto) else d.name,
+                                 color = if (vm.srDevice == d) ACCENT else Color.Unspecified)
+                            Text(stringResource(sub), color = DIM, fontSize = 11.sp)
+                        }
+                    },
+                    enabled = present,
+                    onClick = { open = false; vm.chooseSrDevice(d) })
+            }
+        }
     }
 }
 private val ICON_W = 52.dp
@@ -598,7 +632,7 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                     if (vm.recording) ActionGlyph(Glyph.STOP, LocalContentColor.current, stringResource(R.string.stop))
                     else ActionGlyph(Glyph.RECORD, if (canRec) HOT else LocalContentColor.current,
                                      stringResource(R.string.rec)) }
-                AccelTag(if (fr != null) vm.accel else null, Modifier.weight(1f).height(ACTION_H))
+                AccelTag(vm, if (fr != null) vm.accel else null, Modifier.weight(1f).height(ACTION_H))
             }
 
         }

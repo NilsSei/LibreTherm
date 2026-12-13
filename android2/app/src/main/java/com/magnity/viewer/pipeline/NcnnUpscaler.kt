@@ -155,10 +155,13 @@ class NcnnUpscaler private constructor() : AutoCloseable {
          * overridden for testing without rebuilding; an imported model for another frame
          * size comes last. [useNpu]: run the bundled full model on the NPU when there is
          * one and it passes the check (see the class doc). [v6Full]: the bundled full model
-         * is v6 instead of v7 (the speed guard's step between them and medium).
+         * is v6 instead of v7 (the speed guard's step between them and medium). [useGpu]:
+         * ncnn on the GPU when there is one, else on the CPU. [npuEvenIfSlower]: the NPU
+         * picked by hand, kept when it is not faster than ncnn (it must still draw the same).
          */
         fun open(ctx: Context, w: Int, h: Int, tier: SrTier = SrTier.FULL,
-                 useNpu: Boolean = false, v6Full: Boolean = false): NcnnUpscaler? {
+                 useNpu: Boolean = false, v6Full: Boolean = false,
+                 useGpu: Boolean = true, npuEvenIfSlower: Boolean = false): NcnnUpscaler? {
             var (p, b) = modelFiles(ctx, w, h, tier)
             var fromFiles = p.isFile && b.isFile
             val asset = if (fromFiles) null
@@ -173,7 +176,7 @@ class NcnnUpscaler private constructor() : AutoCloseable {
                 p = any.first; b = any.second; fromFiles = true
             }
             val u = NcnnUpscaler()
-            u.vulkan = u.nativeGpuAvailable()
+            u.vulkan = useGpu && u.nativeGpuAvailable()
             u.handle = if (asset == null) {
                 u.nativeInit(p.absolutePath, b.absolutePath, u.vulkan)
             } else {
@@ -195,9 +198,13 @@ class NcnnUpscaler private constructor() : AutoCloseable {
             Log.i(TAG, "ncnn model ${w}x$h (${asset?.first ?: p.name}): " +
                 (if (u.frames > 1) "${u.frames}-frame" else "${u.inChannels}-channel") +
                 " input, ${u.tier.name}")
-            if (useNpu && asset != null && u.tier == SrTier.FULL && u.frames > 1) u.attachNpu(ctx, w, h)
+            if (useNpu && asset != null && u.tier == SrTier.FULL && u.frames > 1)
+                u.attachNpu(ctx, w, h, npuEvenIfSlower)
             return u
         }
+
+        /** Whether ncnn finds a Vulkan GPU (for the processor menu; may take a moment). */
+        fun gpuAvailable(): Boolean = runCatching { NcnnUpscaler().nativeGpuAvailable() }.getOrDefault(false)
     }
 
     private external fun nativeInit(param: String, bin: String, useVulkan: Boolean): Long
@@ -223,11 +230,12 @@ class NcnnUpscaler private constructor() : AutoCloseable {
     /**
      * Run on the NPU from now on if [LiteRtSr] has a model for this frame shape and, the
      * first time in this process, it passes on a made-up frame: within [NPU_MAX_DIFF] of
-     * ncnn and at most [NPU_MAX_TIME_SHARE] of its time per frame. Costs the compile (most
-     * of a second) and a few frames' time, once per shape.
+     * ncnn and at most [NPU_MAX_TIME_SHARE] of its time per frame ([evenIfSlower], picked by
+     * hand: only the first). Costs the compile (most of a second) and a few frames' time,
+     * once per shape.
      */
-    private fun attachNpu(ctx: Context, w: Int, h: Int) {
-        val sr = LiteRtSr.obtain(ctx, w, h) ?: return
+    private fun attachNpu(ctx: Context, w: Int, h: Int, evenIfSlower: Boolean) {
+        val sr = LiteRtSr.obtain(ctx, w, h, evenIfSlower) ?: return
         npuW = w; npuH = h
         if (LiteRtSr.isAccepted(w, h)) { npuSr = sr; return }
         try {
@@ -253,7 +261,9 @@ class NcnnUpscaler private constructor() : AutoCloseable {
                 .format(npuMs, if (vulkan) "Vulkan" else "CPU", ncnnMs, diff)
             when {
                 diff > NPU_MAX_DIFF -> { npuSr = null; LiteRtSr.refuse(w, h, "draws differently: $note") }
-                npuMs > ncnnMs * NPU_MAX_TIME_SHARE -> { npuSr = null; LiteRtSr.refuse(w, h, "not faster: $note") }
+                npuMs > ncnnMs * NPU_MAX_TIME_SHARE && !evenIfSlower ->
+                    { npuSr = null; LiteRtSr.slower(w, h, "not faster: $note") }
+                npuMs > ncnnMs * NPU_MAX_TIME_SHARE -> LiteRtSr.accept(w, h, "picked by hand, not faster: $note")
                 else -> LiteRtSr.accept(w, h, note)
             }
         } catch (e: Throwable) {
@@ -408,6 +418,10 @@ private fun firstConvolution(param: String): Map<String, String>? {
  * read from its own `.param`, so a package lands in the right [dir] whatever its name; the
  * full model keeps the original `model/` (imported files, and the APK's assets).
  */
+/** Where Thermal SR runs: [AUTO] takes the NPU when it passes its check and is faster,
+ *  else the GPU, else the CPU; the others are picked by hand (the processor tag's menu). */
+enum class SrDevice { AUTO, NPU, GPU, CPU }
+
 enum class SrTier(val feat: Int, val dir: String) {
     FULL(64, "model"), MEDIUM(48, "model-medium"), LITE(32, "model-lite");
 
