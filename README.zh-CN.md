@@ -64,6 +64,7 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 | 🎞️ **补帧 ×2** | 可选：以热像温度场的光流算出中间帧，画面帧率加倍 — 只影响画面；读数、截图、录像都用真实帧。 |
 | 🧠 **多帧 Thermal SR（v6）** | 内置超分同时读当前帧和前两帧：在未参与训练的热图像上比单帧的 v5 更接近真值约 0.2 dB，实拍 MAG160 的边缘比 v5 锐利约 2 %。防过冲限制让它画不出比周围实测更热或更冷的点。v5 保存在 `sr_train/models/v5/`。 |
 | 🎚️ **发射率可调** | ε 0.10–1.00 自由设置，皮肤、哑光涂漆、木材一键套用。 |
+| 🌡️ **°C 或 °F** | 所有温度可用摄氏或华氏显示；录像文件仍存摄氏。 |
 | 🚀 **4× AI 超分辨率** | 针对热成像微调的 Real-ESRGAN 模型，通过 **ncnn + Vulkan** 在 GPU 上运行，把 160×120 变成清晰的 640×480。 |
 | ✨ **Anime4K GPU 放大** | 实时 CNN shader，画面锐利干净。 |
 | 📸 **拍照** | 一键保存为 PNG。 |
@@ -102,16 +103,17 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 | 🧠 **GPU 超分辨率** | 手机版的超分辨率模型（v6 轻量 / v6 中型 / v6 / 更清晰的 v7），通过 Vulkan 运行在 Intel / AMD / NVIDIA 显卡，或运行在 CPU；「自动」会先测这台电脑的速度，挑跟得上相机帧率的最清晰模型和最快的设备。补帧 ×2 在自己的线程上运行，显示帧率加倍。 |
 | 📐 **分析工具** | 测点、最多 8 个框（平均 / 最高 / 最低）、剖面线和曲线、直方图；拍照（PNG + 单帧 `.mgt`，Ctrl+S）；导出单帧温度或整段录像读数的 CSV。 |
 | 🎯 **发射率** | 设置 ε 和反射温度，在电脑上换算（8–14 µm 波段辐射），不写入热像仪。 |
+| 🌡️ **°C 或 °F** | 在设置里选单位；导出的 CSV 和录像文件仍是摄氏。 |
 | 🌐 **界面** | 上方工具栏放常用功能，侧栏分「显示／测量／画质／设置」四页、可以收起；画面随窗口缩放（可选保持比例或填满）；界面语言可选繁中、简中、English 或跟随系统。 |
 | 🔄 **旋转、镜像、AUTO γ** | 画面转 90° / 180° / 270°、左右镜像，录像文件和每台热像仪各自记住，录像照画面方向保存（和手机一样）；AUTO γ 让 γ 跟着场景。 |
 
-**下载**：[desktop-v0.3.5](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.5)，免安装、已内置 Java：
+**下载**：[desktop-v0.3.6](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.6)，免安装、已内置 Java：
 
-- **Windows 10 / 11（x64）**：`LibreTherm-desktop-0.3.5-windows-x64.exe`——单个文件，双击即可打开。
+- **Windows 10 / 11（x64）**：`LibreTherm-desktop-0.3.6-windows-x64.exe`——单个文件，双击即可打开。
   首次启动会解压到 `%LOCALAPPDATA%\LibreTherm`（约 85 MB，几秒钟），之后启动很快。
   目前没有代码签名，SmartScreen 可能会拦：点 **更多信息 → 仍要运行**。另有免安装 `.zip`
   （文件夹里的 `LibreTherm.exe`）。
-- **Linux（x64）**：`LibreTherm-desktop-0.3.5-linux-amd64.deb`（Debian 12 及以上 / Ubuntu 22.04 及以上：`sudo apt install ./LibreTherm-desktop-0.3.5-linux-amd64.deb`，装好后在「图形」菜单里），或解开 `LibreTherm-desktop-0.3.5-linux-x64.tar.gz`，运行 `LibreTherm/bin/LibreTherm`。
+- **Linux（x64）**：`LibreTherm-desktop-0.3.6-linux-amd64.deb`（Debian 12 及以上 / Ubuntu 22.04 及以上：`sudo apt install ./LibreTherm-desktop-0.3.6-linux-amd64.deb`，装好后在「图形」菜单里），或解开 `LibreTherm-desktop-0.3.6-linux-x64.tar.gz`，运行 `LibreTherm/bin/LibreTherm`。
 
 **接下来**：实机测试（Tiny、HIK、Windows）、可见光融合；高德 MobIR 不在电脑版规划内。细节与编译方式见 [`android2/desktop/`](android2/desktop/README.md)。
 
@@ -133,6 +135,11 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 
 完整说明与各版本 APK 都在
 [Releases](https://github.com/delphicchen/LibreTherm/releases)。
+
+### 电脑版 0.3.6 — 2026-12-13（预览）
+- **°C 或 °F**：设置 → 温度单位，可把所有读数、标记、色条、图表、导出的图片和输入的温度（范围、反射温度）
+  改成华氏。CSV 和录像文件仍是摄氏。
+- **平场校正说明**：同 Android 2.17.9——用哑光、平整、不反光的东西靠近镜头但不要贴住，不要用镜头盖。
 
 ### 电脑版 0.3.5 — 2026-12-13（预览）
 - **平场校正任何镜头都能用**：同 Android 2.17.7——只在校正时画面有变化或温差超过 25 °C 时拒绝，提示
@@ -181,6 +188,15 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 ### 电脑版 0.1.0 — 2026-12-11（预览）
 - 第一个 Windows / Linux **电脑版**：播放 `.mgt` 温度文件，Tiny1C / Tiny1B / Tiny2C 实时画面与录像——
   见[电脑版](#️-电脑版windows--linux-预览)。
+
+### 2.17.9 — 2026-12-13
+- **°C 或 °F**：菜单里新增“温度单位”（在发射率上方），可把所有温度改用华氏显示：读数、画面上的标记、
+  色条和范围条、拍照、回放和提示信息。只影响显示——`.mgt` 录像文件仍存摄氏，手机和电脑互相打开不受影响。
+- **平场校正改照模组 SDK 的做法**：原本的提示建议用纸或镜头盖；镜头盖贴着镜头会跟镜头（和手）同温，
+  会反光的还会把相机自己反射回来，记下的图样跟看场景时不同，校正后就留下一部分圈纹。现在改成：
+  拿哑光、平整、不反光的东西（纸箱、书的封面、墙）靠近镜头挡满画面，靠近但不要贴住，并在相机开机
+  5–10 分钟后再校正。有测试者在 2.17.8 校正后还看得到圈纹，请照这个方法重校一次。校正只在一个温度做，
+  场景比校正物热很多或冷很多时，仍可能留一点。
 
 ### 2.17.8 — 2026-12-13
 - **没做融合校正也能有正确大小**：在缩放还没被设置过（校正向导或对齐滑杆）之前，叠加改用镜头参数估算
