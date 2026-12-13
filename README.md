@@ -84,8 +84,8 @@ SDK, and grew from there to other modules.
 
 > [!IMPORTANT]
 > **Two APKs since 2.17.11: pick one.**
-> - **`LibreTherm-<version>-arm64.apk`** (about 115 MB): for most phones. **Not sure? Take this one.**
-> - **`LibreTherm-<version>-arm64-snapdragon.apk`** (about 275 MB): only for **Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite, 8 Gen 5 and 8 Elite Gen 5** phones. It adds their NPU for Thermal SR and AI align; on any other phone it is 160 MB of nothing.
+> - **`LibreTherm-<version>-arm64.apk`** (about 110 MB): for most phones. **Not sure? Take this one.**
+> - **`LibreTherm-<version>-arm64-snapdragon.apk`** (about 270 MB): only for **Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite, 8 Gen 5 and 8 Elite Gen 5** phones. It adds their NPU for Thermal SR and AI align; on any other phone it is 160 MB of nothing.
 >
 > Both work with every camera and install over each other, keeping settings and calibration. If the general APK runs on one of those Snapdragons, it tells you once.
 
@@ -226,8 +226,8 @@ Full notes and the APK for each version are in
   Tiny1C / Tiny1B / Tiny2C live — see [Desktop app](#️-desktop-app-windows--linux--preview).
 
 ### 2.17.11 — 2026-12-14
-- **Two APKs**: a general one (about 115 MB) and one for Snapdragon 8 Gen 2 and newer with
-  their NPU (about 275 MB) — see Get started.
+- **Two APKs**: a general one (about 110 MB) and one for Snapdragon 8 Gen 2 and newer with
+  their NPU (about 270 MB) — see Get started.
 - **Several points, boxes and lines at once** (issue #5). With SPOT on, tap for a point or drag
   for a box or a line, up to 6; each is labelled on the picture (P1, B1, L1), boxes and lines
   with their own max / min spots, and the labels go into snapshots, recordings and playback.
