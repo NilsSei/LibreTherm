@@ -68,9 +68,11 @@ class RepSRVGGBurst(RepSRVGG):
         return out + F.interpolate(x[:, :1], scale_factor=self.upscale, mode='nearest')
 
 
+@_register_arch
 class SRVGGBurst(nn.Module):
     """The shipped form: SRVGGNetCompact (PReLU) with an N-frame input, skip from frame 0.
-    Same state-dict keys as realesrgan's SRVGGNetCompact; no Real-ESRGAN import needed."""
+    Same state-dict keys as realesrgan's SRVGGNetCompact; no Real-ESRGAN import needed.
+    Registered so a folded multi-frame model can be a teacher (v6c: v7 teaching v6's sizes)."""
 
     def __init__(self, num_in_ch=3, num_out_ch=1, num_feat=64, num_conv=10, upscale=4,
                  act_type='prelu'):
@@ -374,6 +376,8 @@ if MODEL_REGISTRY is not None:
         Optional, as v5's ThermalDistillModel: a frozen single-frame teacher (`network_t`,
         `path.pretrain_network_t`, `param_key_t`) fed the *current* frame only, and
         `train.distill_opt` between the student's output and the teacher's.
+        `train.teacher_burst: true` (v6c, sr_train/PLAN_V6C.md): the teacher is a multi-frame
+        model too (v7, folded to SRVGGBurst) and gets the student's whole burst.
 
         Optional `train.overshoot_opt` {loss_weight, margin, size}: a hinge on output above
         the GT's local maximum (size×size) + margin — the training form of the acceptance's
@@ -394,7 +398,8 @@ if MODEL_REGISTRY is not None:
             for p in self.net_t.parameters():
                 p.requires_grad_(False)
             self.cri_kd = build_loss(self.opt['train']['distill_opt']).to(self.device)
-            get_root_logger().info(f'Distillation teacher (current frame): {path}')
+            self.teacher_burst = bool(self.opt['train'].get('teacher_burst', False))
+            get_root_logger().info(f'Distillation teacher ({"burst" if self.teacher_burst else "current frame"}): {path}')
 
         def optimize_parameters(self, current_iter):
             os_opt = self.opt['train'].get('overshoot_opt')
@@ -410,7 +415,8 @@ if MODEL_REGISTRY is not None:
                 cuda = self.device.type == 'cuda'
                 half = torch.bfloat16 if cuda and torch.cuda.get_device_capability()[0] >= 8 else torch.float16
                 with torch.no_grad(), torch.autocast('cuda', dtype=half, enabled=cuda):
-                    target_t = self.net_t(self.lq[:, :1]).float()   # half: the teacher is most of the cost
+                    lq_t = self.lq if self.teacher_burst else self.lq[:, :1]
+                    target_t = self.net_t(lq_t).float()   # half: the teacher is most of the cost
                 l_kd = self.cri_kd(self.output, target_t)
                 loss_dict['l_kd'] = l_kd
                 total = total + l_kd
