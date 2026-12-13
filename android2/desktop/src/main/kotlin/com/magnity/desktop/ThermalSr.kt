@@ -75,7 +75,7 @@ object ThermalSr {
     @Synchronized
     fun timedAuto(name: String): Timed? {
         timed[name]?.let { return it }
-        val key = "auto|$name|" + gpus.joinToString("|") { it.name } + "|${Runtime.getRuntime().availableProcessors()}"
+        val key = autoKey(name)
         Settings.srTimed(key)?.split('\t')?.takeIf { it.size == 2 }?.let { p ->
             val d = p[0].toIntOrNull(); val ms = p[1].toFloatOrNull()
             if (d != null && ms != null && (d == CPU || gpus.any { it.index == d })) return Timed(d, ms).also { timed[name] = it }
@@ -99,6 +99,24 @@ object ThermalSr {
             return t
         } finally { timing = false }
     }
+
+    /** [timedAuto]'s remembered result for [name] on this machine's set of devices. */
+    private fun autoKey(name: String) =
+        "auto|$name|" + gpus.joinToString("|") { it.name } + "|${Runtime.getRuntime().availableProcessors()}"
+
+    /** [Renderer]'s check on live frames found [name]'s better AUTO device and time ([t]):
+     *  it replaces the idle timing, here and in the remembered one. */
+    @Synchronized
+    fun setLiveTimed(name: String, t: Timed) {
+        timed[name] = t
+        Settings.setSrTimed(autoKey(name), "${t.device}\t${t.ms}")
+    }
+
+    /** A discrete GPU: [timedAuto] takes it without timing the CPU. */
+    fun isDiscrete(device: Int) = gpus.firstOrNull { it.index == device }?.kind == "discrete"
+
+    /** The GPU [timedAuto] times against the CPU: ncnn's default one. */
+    fun defaultGpu(): Int = if (gpus.isEmpty()) CPU else nativeDefaultGpu()
 
     /** The timings made so far ([timedAuto]), lightest model first. */
     @Synchronized
