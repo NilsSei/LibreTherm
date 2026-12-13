@@ -340,6 +340,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     /** The SR menu's pick; after the speed guard stepped down a size, picking again = keep it. */
     fun chooseSrTier(t: SrTier) {
         if (srSteppedForSpeed) srKeepSlow = true
+        srFullV6 = false              // full is v7 again, kept as picked
         srTier = t
     }
     var spatialDenoise by pref("spatial_denoise", true)
@@ -962,7 +963,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
                     lastFrame = videoResult(bmp).also { lastRealFrame = it }
                     tickFps()
                     status = frameStatus(vs, t0) + " · video only"
-                    if (debugOsd) debugInfo = debugText()
+                    if (debugOsd) updateDebugInfo()
                     (sdk as? Hik4117Source)?.let { sdkLog = it.report() }
                     continue
                 }
@@ -1025,7 +1026,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
             lap(ST_REC, tRec)
             tickFps()
             status = frameStatus(p.fc, p.t0)
-            if (debugOsd) debugInfo = debugText()
+            if (debugOsd) updateDebugInfo()
             (sdk as? Hik4117Source)?.let { sdkLog = it.report() }
         } catch (e: Throwable) {
             Log.e(TAG, "display error", e)
@@ -1448,6 +1449,19 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     internal var renderPath = ""
     /** CPU / GPU load for the debug overlay (sampled ≤ 1/s, render thread only). */
     internal val systemLoad = SystemLoad(app)
+    /** UI frame timing and GC for the debug overlay; fed by the activity's FrameMetrics. */
+    internal val perf = PerfStats()
+    private var perfLogAt = 0L
+
+    /** The debug overlay's text, and every 2 s a line of it in logcat (LibreThermPerf). */
+    private fun updateDebugInfo() {
+        debugInfo = debugText()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - perfLogAt >= 2000) {
+            perfLogAt = now
+            Log.i("LibreThermPerf", debugInfo.replace("\n", " | "))
+        }
+    }
     private var prevRaw: FloatArray? = null
     internal var frameDiffC = 0f
 
@@ -1473,6 +1487,9 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var srSwitchedForSpeed = false
     /** The guard picked a lighter model size (see [chooseSrTier]). */
     @Volatile private var srSteppedForSpeed = false
+    /** The guard swapped the full v7 for v6, its step before medium; kept, as the size it
+     *  steps to is, until a size is picked again. */
+    internal var srFullV6 by pref("sr_full_v6", false)
 
     /**
      * Thermal SR costs per input pixel, so a bigger sensor (a Tiny2C's 256×192 is 2.56×
@@ -1491,6 +1508,21 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
         srFrameMs += STAGE_EMA * (frameMs - srFrameMs)
         if (srCheckFrames < SR_WARMUP_FRAMES + SR_CHECK_FRAMES) return
         if (srFrameMs > 1000f / (camFps * SR_MIN_RATE_SHARE)) {
+            // v7 too slow: v6 first, the full model 2.17.9 ran (about 40 % of v7's work),
+            // before giving up a size
+            val u = ncnn
+            // (not on the NPU: it keeps its own v7 whatever ncnn loads)
+            if (u != null && u.tier == SrTier.FULL && u.deep && !u.npu && !u.fromFiles && !srFullV6 &&
+                NcnnUpscaler.hasV6Full(getApplication())) {
+                Log.w(TAG, "Thermal SR %.0f ms/frame vs %d fps camera — v6 full model"
+                    .format(srFrameMs, camFps))
+                srSteppedForSpeed = true
+                srFullV6 = true
+                ncnnReload = true           // the next frame reopens it as v6
+                srCheckFrames = 0
+                notice = str(R.string.n_sr_tier_down, srFrameMs, 1000f / srFrameMs, "v6")
+                return
+            }
             val cur = ncnn?.tier ?: srTier
             val lighter = SrTier.entries.drop(cur.ordinal + 1).firstOrNull { it in srTiers }
             if (lighter != null) {
@@ -1515,7 +1547,8 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
         val t = u.lastTimings()
         for (i in 0..2) srMs[i] += STAGE_EMA * (t[i] - srMs[i])
         srVulkan = u.vulkan && !u.npu
-        srLabel = "SR ${srBackend(u)} · ${u.tier.name.lowercase()} · " +
+        srLabel = "SR ${srBackend(u)} · ${u.tier.name.lowercase()}" +
+            (if (u.npu || u.fromFiles || u.tier != SrTier.FULL) "" else if (u.deep) " v7" else " v6") + " · " +
             (if (u.frames > 1) "${u.frames}-frame " else "${u.inChannels}-ch ") +
             (if (u.fromFiles) "imported" else "built-in")
         srFrame = true
@@ -1624,8 +1657,9 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val tier = srTier
         snapdragonApkHint(ctx)
-        return NcnnUpscaler.open(ctx, w, h, tier, useNpu = true)
-            ?: if (tier != SrTier.FULL) NcnnUpscaler.open(ctx, w, h, SrTier.FULL, useNpu = true) else null
+        return NcnnUpscaler.open(ctx, w, h, tier, useNpu = true, v6Full = srFullV6)
+            ?: if (tier != SrTier.FULL) NcnnUpscaler.open(ctx, w, h, SrTier.FULL, useNpu = true, v6Full = srFullV6)
+               else null
     }
 
     /** The general APK on a Snapdragon whose NPU the Snapdragon APK uses (README: which

@@ -56,6 +56,8 @@ class NcnnUpscaler private constructor() : AutoCloseable {
     var fromFiles = false; private set
     /** The size of the loaded model, read from its `.param`. */
     var tier = SrTier.FULL; private set
+    /** Deeper than v6's ten body convolutions: the bundled full model, v7 (64/24). */
+    var deep = false; private set
     private val timings = FloatArray(3)
     private var out = IntArray(0)
     /** The NPU model, when this upscaler runs on it ([npu]); its frame shape. */
@@ -73,10 +75,11 @@ class NcnnUpscaler private constructor() : AutoCloseable {
     companion object {
         private const val TAG = "MagViewer"
         /** The NPU check: at most this far from ncnn, mean 8-bit levels, and at most this
-         *  share of ncnn's time per frame. At 160×120 the NPU runs v7 and ncnn v6, so the
-         *  two differ by the models too: 0.77 levels on the check's frames in PyTorch (v6
-         *  against v6 on the NPU was 0.03 in test14, as at a Tiny's 256×192). A broken NPU
-         *  result is tens of levels off. */
+         *  share of ncnn's time per frame. At 160×120 both run v7 since 2.17.10, unless the
+         *  speed guard moved ncnn to v6 ([open]'s `v6Full`): the two then differ by the
+         *  models too, 0.77 levels on the check's frames in PyTorch (v6 against v6 on the NPU
+         *  was 0.03 in test14, as at a Tiny's 256×192). A broken NPU result is tens of levels
+         *  off. */
         private const val NPU_MAX_DIFF = 2.5f
         private const val NPU_MAX_TIME_SHARE = 0.9f
 
@@ -114,6 +117,12 @@ class NcnnUpscaler private constructor() : AutoCloseable {
         private fun inAssets(ctx: Context, names: Pair<String, String>): Boolean =
             runCatching { ctx.assets.open(names.first).close() }.isSuccess
 
+        /** The bundled v6 full model: the Tinys' size-specific file, which runs at any size. */
+        private val V6_FULL = assetNames(SrTier.FULL, 256, 192)
+
+        /** The APK carries v6 next to the full v7 (for [open]'s `v6Full`). */
+        fun hasV6Full(ctx: Context): Boolean = inAssets(ctx, V6_FULL)
+
         /** The bundled model for this size in either orientation, else the bundled 160×120
          *  one (size-agnostic). */
         private fun assetFor(ctx: Context, tier: SrTier, w: Int, h: Int): Pair<String, String>? =
@@ -145,13 +154,16 @@ class NcnnUpscaler private constructor() : AutoCloseable {
          * into the external dir wins over a bundled asset, so a bundled model can be
          * overridden for testing without rebuilding; an imported model for another frame
          * size comes last. [useNpu]: run the bundled full model on the NPU when there is
-         * one and it passes the check (see the class doc).
+         * one and it passes the check (see the class doc). [v6Full]: the bundled full model
+         * is v6 instead of v7 (the speed guard's step between them and medium).
          */
         fun open(ctx: Context, w: Int, h: Int, tier: SrTier = SrTier.FULL,
-                 useNpu: Boolean = false): NcnnUpscaler? {
+                 useNpu: Boolean = false, v6Full: Boolean = false): NcnnUpscaler? {
             var (p, b) = modelFiles(ctx, w, h, tier)
             var fromFiles = p.isFile && b.isFile
-            val asset = if (fromFiles) null else assetFor(ctx, tier, w, h)
+            val asset = if (fromFiles) null
+                        else if (v6Full && tier == SrTier.FULL && inAssets(ctx, V6_FULL)) V6_FULL
+                        else assetFor(ctx, tier, w, h)
             if (!fromFiles && asset == null) {
                 val any = anyFiles(ctx, tier)
                 if (any == null) {
@@ -178,6 +190,7 @@ class NcnnUpscaler private constructor() : AutoCloseable {
             u.frames = ncnnParamFrames(param)
             u.inChannels = if (u.frames > 1) u.frames else ncnnParamInputChannels(param)
             u.tier = SrTier.of(ncnnParamFeat(param))
+            u.deep = ncnnParamConvolutions(param) > V6_CONVOLUTIONS
             u.fromFiles = fromFiles
             Log.i(TAG, "ncnn model ${w}x$h (${asset?.first ?: p.name}): " +
                 (if (u.frames > 1) "${u.frames}-frame" else "${u.inChannels}-channel") +
@@ -371,6 +384,13 @@ internal fun ncnnParamFrames(param: String): Int {
  *  unreadable. */
 internal fun ncnnParamFeat(param: String): Int? =
     firstConvolution(param)?.get("0")?.toIntOrNull()?.takeIf { it > 0 }
+
+/** Convolution layers in an ncnn `.param`. */
+internal fun ncnnParamConvolutions(param: String): Int =
+    param.lineSequence().count { it.startsWith("Convolution") }
+
+/** v6's: the first, ten in the body, the last (v7 has 26). */
+private const val V6_CONVOLUTIONS = 12
 
 /** `key=value` options of the first Convolution layer in an ncnn `.param`. */
 private fun firstConvolution(param: String): Map<String, String>? {

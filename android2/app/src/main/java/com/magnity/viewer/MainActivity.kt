@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -100,6 +101,13 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { ViewerScreen() } }
+
+        // the UI's frame timing for the debug overlay (PerfStats), on a thread of its own
+        vm.perf.refreshHz = (if (Build.VERSION.SDK_INT >= 30) display?.refreshRate
+                             else @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate) ?: 60f
+        val perfThread = android.os.HandlerThread("perf").apply { start() }
+        window.addOnFrameMetricsAvailableListener({ _, m, _ -> vm.perf.onUiFrame(m) },
+                                                  android.os.Handler(perfThread.looper))
 
         // launch-by-intent (device_filter auto start) or manual open of an attached cam
         val target = device?.takeIf { ThermalSources.isCandidate(it) }

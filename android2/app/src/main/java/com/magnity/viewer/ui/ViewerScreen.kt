@@ -1073,9 +1073,17 @@ internal fun Readout(label: String, value: Float?, color: Color, on: Boolean,
     }
 }
 
+/** The live frame's grid size without reading the frame: whatever reads
+ *  [ViewerViewModel.lastFrame] recomposes on every camera frame — the drawer, composed while
+ *  closed too, did all of it 25–50 times a second. */
+@Composable
+private fun rememberFrameGrid(vm: ViewerViewModel): State<Pair<Int, Int>?> =
+    remember(vm) { derivedStateOf { vm.lastFrame?.let { it.w to it.h } } }
+
 @Composable
 private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: () -> Unit,
                            onCloseDrawer: () -> Unit) {
+    val frameGrid by rememberFrameGrid(vm)
     Column(
         Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1105,8 +1113,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
             }
             // a model for this frame size on the `sr-models` release (another camera's
             // sensor, or a newer download): offered here, fetched only on a tap
-            val frameSize = vm.lastFrame?.let { it.w to it.h }
-            LaunchedEffect(frameSize, vm.srImported) { vm.checkSrRemote() }
+            LaunchedEffect(frameGrid, vm.srImported) { vm.checkSrRemote() }
             val dl = vm.srDownload
             val pkg = vm.srRemote
             if (dl != null) {
@@ -1126,7 +1133,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
                                modifier = Modifier.fillMaxWidth(),
                                contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text(stringResource(R.string.download_sr_model,
-                                        frameSize?.let { "${it.first}×${it.second}" }
+                                        frameGrid?.let { "${it.first}×${it.second}" }
                                             ?: pkg.sizes.first(), mb(pkg.bytes)),
                          fontSize = 12.sp)
                 }
@@ -1278,7 +1285,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
             Column {
                 Text(stringResource(R.string.save_thermal), color = FG)
                 Text(stringResource(R.string.save_thermal_hint,
-                                    vm.lastFrame?.let { it.w * it.h * 2 / 1024f } ?: 38f),
+                                    frameGrid?.let { it.first * it.second * 2 / 1024f } ?: 38f),
                      color = DIM, fontSize = 10.sp)
             }
         }
@@ -1809,8 +1816,9 @@ private fun WizardDistanceDialog(initial: String, chips: List<String>, onOk: (St
 private fun WizardSummary(vm: ViewerViewModel) {
     val taken = vm.wizardTaken.entries.sortedBy { it.key }
     val fit = FusionCalibration.fit(taken.map { it.value })
-    val tw = vm.lastFrame?.w ?: 160
-    val th = vm.lastFrame?.h ?: 120
+    val grid by rememberFrameGrid(vm)
+    val tw = grid?.first ?: 160
+    val th = grid?.second ?: 120
     var anyOff = false
     Text(stringResource(R.string.wizard_summary), color = FG, fontWeight = FontWeight.Bold)
     taken.forEach { (step, s) ->
@@ -2075,8 +2083,9 @@ private fun CalibrationSection(vm: ViewerViewModel) {
         return
     }
     val fit = vm.calibFitState
-    val tw = vm.lastFrame?.w ?: 160
-    val th = vm.lastFrame?.h ?: 120
+    val grid by rememberFrameGrid(vm)
+    val tw = grid?.first ?: 160
+    val th = grid?.second ?: 120
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.distance_fit), color = DIM, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Text(LocalContext.current.resources.getQuantityString(

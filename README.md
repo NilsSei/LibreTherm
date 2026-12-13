@@ -503,7 +503,7 @@ Full notes and the APK for each version are in
 - **Thermal SR model size: Full / Medium / Lite** in the menu — Medium and Lite are built in
   and do a little over half / about a quarter of the network work per frame: a cooler phone
   and longer battery for a slightly softer picture. When Thermal SR cannot keep up, the app
-  steps down one size at a time, then to Anime4K. **Load SR model (.zip)** files a model under
+  swaps v7 for v6 first (2.17.11), then steps down one size at a time, then to Anime4K. **Load SR model (.zip)** files a model under
   its size by itself.
 - **Minimum span (auto range)**, 1.0 °C by default, adjustable 0.2–3 °C in the menu with an
   explanation: a nearly uniform scene no longer stretches sensor noise into blotches and false
