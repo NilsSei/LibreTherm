@@ -17,6 +17,10 @@ import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.core.content.ContextCompat
+import com.magnity.viewer.ui.connect
+import com.magnity.viewer.ui.disconnect
+import com.magnity.viewer.ui.focusStep
+import com.magnity.viewer.ui.reportUsb
 import com.magnity.viewer.ui.ViewerScreen
 import com.magnity.viewer.ui.ViewerViewModel
 import com.magnity.viewer.usb.ThermalSources

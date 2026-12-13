@@ -1,0 +1,359 @@
+package com.magnity.viewer.ui
+
+import com.magnity.viewer.ui.ViewerViewModel.Prepared
+import com.magnity.viewer.ui.ViewerViewModel.AlignJob
+import com.magnity.viewer.ui.ViewerViewModel.Guided
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_C0_MAX
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_C1_MAX
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_CONF_ACQ
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_CONF_HI
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_CONF_LO
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_DECAY
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_GAIN
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_LADDER
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_LOST
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_OFF_GAIN
+import com.magnity.viewer.ui.ViewerViewModel.Companion.ALIGN_SCAN
+import com.magnity.viewer.ui.ViewerViewModel.Companion.IMG_MAX_INVZ
+import com.magnity.viewer.ui.ViewerViewModel.Companion.STAGE_EMA
+import com.magnity.viewer.ui.ViewerViewModel.Companion.TAG
+import android.app.Application
+import android.content.Context
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
+import com.magnity.viewer.R
+import com.magnity.viewer.pipeline.Fusion
+import com.magnity.viewer.pipeline.NcnnAlignNet
+import com.magnity.viewer.pipeline.LiteRtAlign
+import com.magnity.viewer.pipeline.LiteRtSrProbe
+import com.magnity.viewer.pipeline.NcnnGuidedSr
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/* ViewerViewModel, part: wide search's AI 對齊 (alignment net, image ranging) and AI
+ * colouring (guided SR), both on the render thread with their nets on their own threads
+ * (PLAN_WIDE_COLORIZE.md, C3). The state lives in ViewerViewModel. */
+
+/** The parallax line's unit normal, (−ky, kx)/|k|; zero without a line. */
+private fun ViewerViewModel.alignNormal(): Pair<Float, Float> {
+    val f = calibFit
+    val kk = f.kx * f.kx + f.ky * f.ky
+    if (!f.usable || kk <= 1e-6f) return 0f to 0f
+    val l = kotlin.math.sqrt(kk)
+    return -f.ky / l to f.kx / l
+}
+
+/** The AI 對齊 correction added to the calibration's registration at [invZ]. */
+internal fun ViewerViewModel.alignOffXAt(invZ: Float) = alignOffX + alignNormal().first * (alignC0 + alignC1 * invZ)
+
+internal fun ViewerViewModel.alignOffYAt(invZ: Float) = alignOffY + alignNormal().second * (alignC0 + alignC1 * invZ)
+
+/** Drawer → AI speed test: the render thread runs it before its next frame, so nothing
+ *  else is on the GPU meanwhile (the picture stops for those seconds). */
+fun ViewerViewModel.requestGuidedBench() {
+    guidedBenchReq = true
+    notice = str(R.string.n_guided_bench_running)
+}
+
+/** Render thread. Also saved into the fusion dump folder, so "share" sends it along. */
+internal fun ViewerViewModel.runGuidedBench() {
+    runCatching { guided?.close() }                 // its GPU memory; reopened next frame
+    guided = null; guidedSize = 0 to 0
+    val ctx = getApplication<Application>()
+    val dir = java.io.File(ctx.getExternalFilesDir(null), "fusion_dump")
+    val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+        .format(java.util.Date())
+    val guidedText = try {
+        NcnnGuidedSr.bench(ctx)
+    } catch (e: Throwable) {
+        Log.e(TAG, "AI speed test failed", e)
+        "failed: ${e.message}"
+    }
+    // Thermal SR on the NPU (PLAN_NPU_SR.md stage 0): each line is written out at once —
+    // should the vendor's NPU library take the app down, the file keeps the last step
+    val npu = StringBuilder()
+    val npuFile = runCatching { dir.mkdirs(); java.io.File(dir, "bench_npu_$stamp.txt") }.getOrNull()
+    try {
+        LiteRtSrProbe.run(ctx) { line ->
+            Log.i(TAG, "NPU probe: $line")
+            npu.append(line).append('\n')
+            runCatching { npuFile?.appendText(line + "\n") }
+        }
+    } catch (e: Throwable) {
+        Log.e(TAG, "NPU probe failed", e)
+        npu.append("NPU probe failed: ${e.message}\n")
+    }
+    val text = guidedText + "\n" + npu.toString().trimEnd()
+    guidedBenchText = text
+    notice = str(R.string.n_guided_bench_done)
+    viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            dir.mkdirs()
+            java.io.File(dir, "bench_$stamp.txt").writeText(text)
+        }
+    }
+}
+
+/**
+ * AI 對齊 + image ranging (approach A): runs the net on the thermal frame and a visible
+ * search window around where the overlay is drawn now, turns what is still off into
+ * registration units and splits it: along the calibration's parallax line it moves
+ * [imgInvZ] (the distance), across it [alignC0] + [alignC1]·(1/Z); gain by confidence.
+ * The existing render() / Thermal SR / frame interp are unaffected.
+ *
+ * Render thread. The net runs on [alignExec]: this frame uses the answer that came in
+ * (if any) and then hands the next crop over, placed with the state that answer left —
+ * so each answer is measured against what the loop drew, as when it ran inline.
+ */
+internal fun ViewerViewModel.alignRender(p: Prepared) {
+    if (alignFailed) return
+    alignInFlight?.let { j ->
+        j.frames++
+        if (!alignDone.compareAndSet(j, null)) return        // still running
+        alignInFlight = null
+        if (j.gen == alignGen && j.ok) { alignLast = j; alignApply(j) }
+    }
+    val fr = rgbCamera.nearest(p.t0 - wideAiLagMs * 1_000_000L) ?: return
+    val j = alignJobs[alignNextJob]
+    // closed loop: the crop sits where the overlay is drawn (image distance + off-line
+    // offset), so the net measures what is still off — near zero, where it is sharpest.
+    // While nothing matches it sits at a probe distance instead (see the scan below);
+    // never nearer than IMG_MAX_INVZ — a focus reading of ~10 cm put it off the frame (test9)
+    val invZ = (alignProbe ?: currentInvZ()).coerceIn(0f, IMG_MAX_INVZ)
+    val reg = registration(invZ).let { it.copy(dx = it.dx + alignOffXAt(invZ), dy = it.dy + alignOffYAt(invZ)) }
+    val rot = fusionRotation
+    val lw = fr.width; val lh = fr.height
+    val uw = if (rot == 90 || rot == 270) lh else lw
+    val uh = if (rot == 90 || rot == 270) lw else lh
+    val z = reg.zoom.coerceAtLeast(0.05f)
+    // the net is landscape: a portrait frame goes in transposed (net x = upright y)
+    val tr = p.oh > p.ow
+    // its visible input is a search window: the footprint grown by the net's margins
+    val mx = if (tr) NcnnAlignNet.MARGIN_Y else NcnnAlignNet.MARGIN_X
+    val my = if (tr) NcnnAlignNet.MARGIN_X else NcnnAlignNet.MARGIN_Y
+    val cropW = uw / z * (1 + 2 * mx); val cropH = uh / z * (1 + 2 * my)
+    val cropL = (0.5f + reg.dx) * uw - cropW / 2; val cropT = (0.5f + reg.dy) * uh - cropH / 2
+    val range = (p.hi - p.lo).coerceAtLeast(0.01f)
+    // each net axis's sub-samples → its part of the source index (transposed: net x
+    // runs along upright y)
+    val ow = p.ow; val oh = p.oh
+    fun tCol(f: Float) = (f * ow).toInt().coerceIn(0, ow - 1)
+    fun tRow(f: Float) = (f * oh).toInt().coerceIn(0, oh - 1) * ow
+    val tXs = axisParts(NcnnAlignNet.T_W) { if (tr) tRow(it) else tCol(it) }
+    val tYs = axisParts(NcnnAlignNet.T_H) { if (tr) tCol(it) else tRow(it) }
+    val shown = p.shown; val lo = p.lo
+    boxCells(NcnnAlignNet.T_W, NcnnAlignNet.T_H, j.t, tXs, tYs) { ((shown[it] - lo) / range).coerceIn(0f, 1f) }
+    // upright (ux, uy) → sensor index: rowPart(uy) + colPart(ux), as uprightLuma
+    fun vCol(f: Float) = Fusion.colPart((cropL + f * cropW).toInt().coerceIn(0, uw - 1), rot, lw, lh)
+    fun vRow(f: Float) = Fusion.rowPart((cropT + f * cropH).toInt().coerceIn(0, uh - 1), rot, lw, lh)
+    val vXs = axisParts(NcnnAlignNet.V_W) { if (tr) vRow(it) else vCol(it) }
+    val vYs = axisParts(NcnnAlignNet.V_H) { if (tr) vCol(it) else vRow(it) }
+    val luma = fr.data
+    boxCells(NcnnAlignNet.V_W, NcnnAlignNet.V_H, j.v, vXs, vYs) { (luma[it].toInt() and 0xFF) / 255f }
+    j.invZ = invZ; j.z = z; j.tr = tr; j.gen = alignGen; j.frames = 0; j.ok = false
+    alignNextJob = 1 - alignNextJob
+    alignInFlight = j
+    try {
+        alignExec.execute { alignRun(j) }
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+        alignInFlight = null                                 // closing
+    }
+}
+
+/** Align thread: run the net on [j] and hand it back through [alignDone]. */
+private fun ViewerViewModel.alignRun(j: AlignJob) {
+    try {
+        val ctx = getApplication<Application>()
+        val net = alignNet ?: NcnnAlignNet.open(ctx)?.also { alignNet = it }
+        if (net == null) { alignFailed = true; return }
+        if (!alignNpuTried) { alignNpuTried = true; alignNpu = alignNpuCheck(ctx, net) }
+        alignNpu?.let { npu ->
+            val r = runCatching { npu.run(j.t, j.v) }.onFailure { Log.e(TAG, "align NPU failed", it) }.getOrNull()
+            if (r != null) { r.copyInto(j.out); j.ok = true; j.ms = npu.lastMs(); return }
+            // a failure in use: ncnn from now on (this answer too)
+            LiteRtAlign.verdict = "dropped — failed while in use; ncnn since"
+            npu.close(); alignNpu = null; alignOnNpu = false
+        }
+        val r = net.run(j.t, j.v)
+        if (r != null) { r.copyInto(j.out); j.ok = true }
+        j.ms = net.lastMs()
+    } catch (e: Throwable) {
+        Log.e(TAG, "align net failed", e)
+    } finally {
+        alignDone.set(j)
+    }
+}
+
+/** Align thread: the NPU encoders when this phone has them and they agree with ncnn
+ *  ([LiteRtAlign.compare]: same answer, faster), else null; the verdict goes to the AI
+ *  speed test. Compiling and the check take about a second, once per process. */
+private fun ViewerViewModel.alignNpuCheck(ctx: Context, net: NcnnAlignNet): LiteRtAlign? {
+    var why = ""
+    val npu = LiteRtAlign.open(ctx) { why = it } ?: run {
+        LiteRtAlign.verdict = "not used — $why"; return null
+    }
+    var note = ""
+    val refused = runCatching { LiteRtAlign.compare(npu, net) { note = it } }.getOrElse { "check failed: ${it.message}" }
+    if (refused != null) {
+        npu.close()
+        LiteRtAlign.verdict = "not used — $refused ($note)"
+        Log.w(TAG, "align on the NPU: $refused ($note)")
+        return null
+    }
+    LiteRtAlign.verdict = "in use — $note"
+    Log.i(TAG, "align on the NPU: $note")
+    alignOnNpu = true
+    return npu
+}
+
+/** Render thread: one answer of the net into the image distance and the offset. */
+private fun ViewerViewModel.alignApply(j: AlignJob) {
+    val pred = j.out
+    // a non-finite answer would stick in the EMA and blank the whole wide view: skip it
+    if (!pred[0].isFinite() || !pred[1].isFinite()) { alignBad++; return }
+    val invZ = j.invZ; val z = j.z; val tr = j.tr
+    // net: where thermal content sits from the footprint, in footprint fractions of its
+    // own axes; the footprint is 1/zoom of the visible frame → registration moves pred / zoom
+    val lim = 0.4f
+    val px = (if (tr) pred[1] else pred[0]).coerceIn(-lim, lim) / z
+    val py = (if (tr) pred[0] else pred[1]).coerceIn(-lim, lim) / z
+    val c = pred[2]
+    alignPred[0] = px; alignPred[1] = py; alignTransposed = tr; alignConf = c
+    if (fusionAligning) return                     // the sliders rule while aligning
+    // nothing matched: hold what is drawn, and look at other distances in turn — the
+    // focus reading the loop starts from can be far off. Long enough → the source's again
+    // a lock is taken only from ALIGN_CONF_ACQ (a wrong match reaches ~0.27) and kept
+    // down to ALIGN_CONF_LO; while nothing matches the cross-line correction fades
+    if (c < (if (alignLock) ALIGN_CONF_LO else ALIGN_CONF_ACQ)) {
+        if (++alignLow >= ALIGN_LOST) imgInvZ = null
+        if (alignLow >= ALIGN_SCAN) alignLock = false
+        if (alignLow % ALIGN_SCAN == 0)
+            alignProbe = ALIGN_LADDER[(alignLow / ALIGN_SCAN - 1) % ALIGN_LADDER.size]
+        alignC0 *= ALIGN_DECAY; alignC1 *= ALIGN_DECAY
+        alignOffX *= ALIGN_DECAY; alignOffY *= ALIGN_DECAY
+        return
+    }
+    alignLow = 0; alignProbe = null; alignLock = true
+    val g = ALIGN_GAIN * ((c - ALIGN_CONF_LO) / (ALIGN_CONF_HI - ALIGN_CONF_LO)).coerceIn(0f, 1f)
+    val f = calibFit
+    val kk = f.kx * f.kx + f.ky * f.ky
+    if (f.usable && kk > 1e-6f) {
+        // parallax is linear in 1/Z along (kx, ky): that part of the residual is distance
+        val du = (px * f.kx + py * f.ky) / kk
+        imgInvZ = (invZ + g * du).coerceIn(0f, IMG_MAX_INVZ)
+        // across it: calibration error, c0 + c1·(1/Z) along the normal — NLMS on [1, 1/Z],
+        // so close up (large 1/Z) mostly the slope learns, far off the constant
+        val (nx, ny) = alignNormal()
+        val e = px * nx + py * ny
+        val go = g / ALIGN_GAIN * ALIGN_OFF_GAIN
+        val w = 1f + invZ * invZ
+        alignC0 = (alignC0 + go * e / w).coerceIn(-ALIGN_C0_MAX, ALIGN_C0_MAX)
+        alignC1 = (alignC1 + go * e * invZ / w).coerceIn(-ALIGN_C1_MAX, ALIGN_C1_MAX)
+    } else {
+        // a single calibrated distance: no parallax line, a plain 2-D correction
+        alignOffX = (alignOffX + g * px).coerceIn(-lim / z, lim / z)
+        alignOffY = (alignOffY + g * py).coerceIn(-lim / z, lim / z)
+    }
+}
+
+/** AI 對齊 in wide search: the net's distance replaces the distance source once locked. */
+internal fun ViewerViewModel.imageRanging() =
+    fusionOn && wideAiAlign && !wideAi && fusionMode == Fusion.Mode.SEARCH
+
+/** One net axis of n cells, 4 point samples each at (k + 0.5) / 4n: [part] of the
+ *  source index there. */
+private inline fun ViewerViewModel.axisParts(n: Int, part: (Float) -> Int) = IntArray(n * 4) { part((it + 0.5f) / (n * 4)) }
+
+/** Box-filter into an nw×nh net input, 4×4 point samples per cell (training: area
+ *  resize); sample (i, j) reads source index xs[i] + ys[j]. */
+private inline fun ViewerViewModel.boxCells(nw: Int, nh: Int, out: FloatArray, xs: IntArray, ys: IntArray,
+                            value: (Int) -> Float) {
+    for (ny in 0 until nh) for (nx in 0 until nw) {
+        var s = 0f
+        for (j in 0 until 4) {
+            val y = ys[ny * 4 + j]
+            for (i in 0 until 4) s += value(xs[nx * 4 + i] + y)
+        }
+        out[ny * nw + nx] = s / 16
+    }
+}
+
+/**
+ * AI colouring of this frame: the thermal field and the visible frame over the
+ * footprint the registration predicts (the same rect [Fusion.composeWide] draws the
+ * inset into) → the thermal image at 4× in that rect, lined up with the visible. Null
+ * when it cannot run; the caller then draws the plain way.
+ */
+internal fun ViewerViewModel.guidedRender(p: Prepared): Guided? {
+    val size = p.ow to p.oh
+    if (guidedSkip == size) return null
+    // the visible frame of the moment this thermal frame was taken: it reached prepare()
+    // (p.t0) wideAiLagMs after that; the newest visible frame is later still
+    val lagMs = wideAiLagMs
+    val fr = rgbCamera.nearest(p.t0 - lagMs * 1_000_000L) ?: return null
+    val invZ = currentInvZ()
+    val reg = registration(invZ)
+    val rot = fusionRotation
+    val uw = if (rot == 90 || rot == 270) fr.height else fr.width
+    val uh = if (rot == 90 || rot == 270) fr.width else fr.height
+    val z = reg.zoom.coerceAtLeast(0.05f)
+    // the thermal [0,1] square in upright visible pixels: centre (0.5+dx, 0.5+dy),
+    // half-size 0.5/zoom of each axis — composeWide's rect
+    val crop = floatArrayOf((0.5f + reg.dx - 0.5f / z) * uw, (0.5f + reg.dy - 0.5f / z) * uh,
+                            uw / z, uh / z)
+    // the network corrects parallax along its y (the cameras one above the other); the
+    // calibration's parallax slope says when they sit side by side instead
+    val f = calibFit
+    val transpose = f.usable && abs(f.kx * uw) > abs(f.ky * uh)
+    val nw = if (transpose) p.oh else p.ow
+    val nh = if (transpose) p.ow else p.oh
+    srRendered = false              // not Thermal SR: keep its speed guard out of this
+    showSrBadge(null)
+    val wantGpu = wideAiGpu && !guidedCpu
+    try {
+        val g = guided?.takeIf { guidedSize == nw to nh && guidedGpu == wantGpu }
+            ?: NcnnGuidedSr.open(getApplication<Application>(), nw, nh, wantGpu)?.also {
+                runCatching { guided?.close() }
+                guided = it; guidedSize = nw to nh; guidedGpu = wantGpu
+                notice = str(R.string.n_guided_loaded, if (it.vulkan) "Vulkan" else if (it.int8) "CPU int8" else "CPU")
+            }
+        if (g == null) {
+            guidedSkip = size
+            notice = str(R.string.n_guided_missing, "${p.ow}×${p.oh}")
+            return null
+        }
+        val keep = fusionDumpLeft > 0
+        val r = g.render(p.shown, p.ow, p.oh, p.lo, p.hi, fr.data, fr.width, fr.height, rot,
+                         crop, transpose, displayLut(), keep)
+        noteGuidedTimings(g)
+        renderPath = "AI colour ${r.img.w}×${r.img.h} · visible %+.0f ms".format((fr.tNs - p.t0) / 1e6)
+        return Guided(r, fr, reg, invZ, crop, transpose, if (keep) g.kept(nw, nh) else null,
+                      p.t0, lagMs)
+    } catch (e: Throwable) {
+        val gpu = guided?.vulkan == true
+        runCatching { guided?.close() }
+        guided = null; guidedSize = 0 to 0
+        if (e is NcnnGuidedSr.NonFiniteException && gpu) {
+            Log.w(TAG, "AI colouring: non-finite GPU output — CPU from now on")
+            guidedCpu = true
+            notice = str(R.string.n_guided_cpu)
+        } else {
+            Log.e(TAG, "AI colouring failed — plain wide view", e)
+            guidedSkip = size
+            notice = str(R.string.n_guided_failed, e.message ?: "")
+        }
+        return null
+    }
+}
+
+private fun ViewerViewModel.noteGuidedTimings(g: NcnnGuidedSr) {
+    val t = g.lastTimings()
+    for (i in 0..2) srMs[i] += STAGE_EMA * (t[i] - srMs[i])
+    srLabel = "AI colour ${if (g.vulkan) "Vulkan" else if (g.int8) "CPU int8" else "CPU"} · " +
+        (if (g.fromFiles) "imported" else "built-in")
+    srVulkan = g.vulkan
+    srFrame = true
+}
