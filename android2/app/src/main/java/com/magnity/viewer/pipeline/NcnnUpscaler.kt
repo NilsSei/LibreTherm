@@ -26,8 +26,11 @@ import java.util.zip.ZipInputStream
  * into R=G=B, the outputs averaged), the v2 recipe 1-channel. Which one is read from the
  * `.param` when the model loads ([ncnnParamInputChannels]).
  *
- * Models come in sizes ([SrTier]: full 64/10, medium 48/10, lite 32/10), each with its own
- * files dir; the user picks one, and a lighter one runs cooler on any phone.
+ * Models come in sizes ([SrTier]: full, medium 48/10, lite 32/10), each with its own files
+ * dir; the user picks one, and a lighter one runs cooler on any phone. The bundled full model
+ * is v7 (64/24, sr_train/PLAN_V7.md) for the MAG160's and HIK's 160×120, and v6 (64/10) for
+ * the Tinys' 256×192 in either orientation: v7 there would be about six times v6's work at
+ * 160×120 (assets/model/README.md).
  *
  * v6 models take several frames ([frames] > 1): the current field and the ones before it
  * (sr_train/PLAN_V6.md). They are told apart by their input blob, `frames` instead of
@@ -111,9 +114,11 @@ class NcnnUpscaler private constructor() : AutoCloseable {
         private fun inAssets(ctx: Context, names: Pair<String, String>): Boolean =
             runCatching { ctx.assets.open(names.first).close() }.isSuccess
 
-        /** The bundled model for this size, else the bundled 160×120 one (size-agnostic). */
+        /** The bundled model for this size in either orientation, else the bundled 160×120
+         *  one (size-agnostic). */
         private fun assetFor(ctx: Context, tier: SrTier, w: Int, h: Int): Pair<String, String>? =
             assetNames(tier, w, h).takeIf { inAssets(ctx, it) }
+                ?: assetNames(tier, h, w).takeIf { inAssets(ctx, it) }
                 ?: assetNames(tier, 160, 120).takeIf { inAssets(ctx, it) }
 
         /** An imported model of [tier] for another frame size — the graph has no fixed
@@ -377,7 +382,8 @@ private fun firstConvolution(param: String): Map<String, String>? {
 
 /**
  * Thermal SR model sizes, by SRVGGNetCompact width (num_feat; all three are 10 convs deep).
- * Compute per frame goes with the width squared: medium ≈ 57 %, lite ≈ 26 % of full — less
+ * Compute per frame goes with the width squared: medium ≈ 57 %, lite ≈ 26 % of a full model
+ * as deep (v6; the bundled 160×120 full model, v7, is 2.4 times deeper) — less
  * heat and battery on any phone, and the only way a weak one keeps up. A model's tier is
  * read from its own `.param`, so a package lands in the right [dir] whatever its name; the
  * full model keeps the original `model/` (imported files, and the APK's assets).
