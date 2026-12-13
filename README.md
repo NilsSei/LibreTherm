@@ -35,6 +35,7 @@ fusion whichever module it is.
 | Magnity **MAG160 / MAG-Mx / MAG-Cx** | 160×120 | ✅ Supported (factory SDK) | 🧪 The phone's factory SDK run in an emulator — streams on Linux (15 fps, FFC); you point it to `libcoresdk.so` or the APK; Windows needs WinUSB (Zadig) |
 | InfiRay **Tiny2C** (AC020) | 256×192 | ✅ Supported (vendor AC020 SDK) | 🧪 Live view, untested on a unit |
 | InfiRay **Tiny1C** / **Tiny1B** (USB) | 256×192 | ✅ Supported (2.9, vendor IRUVC SDK) | 🧪 Live view, untested on a unit |
+| Topdon **TC001** (USB) | 256×192 | ✅ Works as a Tiny1C (user report, issue #45) — turn **Mirror ↔** off once; it is remembered | 🧪 Live view, untested on a unit |
 | Hikvision **TB-4117-3/S** (USB) | 160×120 | ✅ Supported (2.9) — ~23 fps on newer firmware, ~3 fps on older V5.x | 🧪 The phone's own code over libusb, untested on a unit; Windows needs WinUSB (Zadig) |
 | Guide Sensmart **MobIR 2S** / **2T** (USB) | 256×192 | 🧪 Experimental — picture works on a 2S; no focus control (vendor ZM11A SDK) | — Not planned |
 
@@ -59,7 +60,7 @@ SDK, and grew from there to other modules.
 |---|---|
 | 📱 **Works on Android 15+** | Runs where the factory MAG-Cx / MAG-Mx apps no longer do. |
 | 🌡️ **Real absolute temperature** | Straight from the factory SDK — fully corrected, no manual calibration. |
-| 📷 **Several modules, one app** | Magnity MAG160 / MAG-Mx, InfiRay **Tiny2C**, **Tiny1C** / **Tiny1B**, Guide **MobIR 2S** (256×192) and Hikvision **TB-4117** — plug one in and LibreTherm recognises it. |
+| 📷 **Several modules, one app** | Magnity MAG160 / MAG-Mx, InfiRay **Tiny2C**, **Tiny1C** / **Tiny1B**, Topdon **TC001**, Guide **MobIR 2S** (256×192) and Hikvision **TB-4117** — plug one in and LibreTherm recognises it. |
 | 🎯 **MIN / MAX / CTR markers, points, boxes and lines** | Find the hottest and coldest point instantly and read the centre crosshair; switch SPOT on to place up to 6 measurements at once — tap for a point, drag for a box or a line — each labelled on the picture (a box with its mean, boxes and lines with their own hottest and coldest pixel), in photos and recordings too; plus a live colour bar and a smoothly tracking auto range. |
 | 🤏 **Smooth zoom** | Pinch the thermal picture to zoom in on any spot, up to 8×, and drag to look around (one finger while SPOT is off); a see-through 1× button glides back; the zoom shows while pinching, and wide-search fusion pinches too — display only, readouts and recordings keep the whole frame. |
 | ⭕ **Flat field for bigger lenses** | A bigger or add-on lens leaves a colder ring at the edge: calibrate once on something uniform and it is taken off every frame — per camera (and gain), on the phone and the desktop, nothing written to the camera. |
