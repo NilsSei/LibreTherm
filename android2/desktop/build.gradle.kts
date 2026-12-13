@@ -37,6 +37,15 @@ kotlin {
             "com/magnity/viewer/usb/Hik4117Source.kt",
         )
     }
+    // Tests (`./gradlew test`, src/test/kotlin): the shared pipeline as compiled above, plus
+    // phone-only files that are plain Kotlin (fusion calibration).
+    sourceSets["test"].kotlin.apply {
+        srcDir(phoneSrc)
+        include(
+            "com/magnity/**/*Test.kt",
+            "com/magnity/viewer/pipeline/FusionCalibration.kt",
+        )
+    }
 }
 
 /** Windows build from this Linux machine (windowsDist): the same jars with skiko's Windows natives. */
@@ -57,6 +66,12 @@ dependencies {
     runtimeOnly(compose.desktop.currentOs)
     windowsRuntime(compose.desktop.windows_x64)
     windowsRuntime(compose.material3)
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 /** A full JDK 21 with jmods (jpackage / jlink): -PjdkLinux=…, -PjdkWindows=… (PLAN_DESKTOP.md). */
@@ -116,7 +131,12 @@ val srModels = tasks.register<Copy>("srModels") {
     into(layout.buildDirectory.dir("sr-res/sr"))
 }
 sourceSets["main"].resources.srcDir(layout.buildDirectory.dir("sr-res"))
-tasks.processResources { dependsOn(nativeLinux, nativeWindows, srModels) }
+/** `./gradlew test` alone: the tests need no native library or model in the jar. */
+val testsOnly = gradle.startParameter.taskNames.let { t ->
+    val tasks = t.filterIndexed { i, s -> !s.startsWith("-") && (i == 0 || t[i - 1] != "--tests") }
+    tasks.isNotEmpty() && tasks.all { it == "test" || it.endsWith(":test") }
+}
+tasks.processResources { if (!testsOnly) dependsOn(nativeLinux, nativeWindows, srModels) }
 
 /** The bundled libraries' licences and THIRD_PARTY_NOTICES.md: legal/ in every package. */
 val appLegal = tasks.register<Sync>("appLegal") {

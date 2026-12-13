@@ -127,6 +127,8 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
   python3 viewer.py
   ```
 - **🧠 训练你自己的热成像超分辨率模型**——Colab 流程在 [`sr_train/`](sr_train/README.md)。
+- **🧪 自动化测试**——共用的图像处理、`.mgt` 格式、海康串流解析：在 `android2/desktop/` 运行 `./gradlew test`；
+  超分的范围保护（C++）：在同一处运行 `sh native/tests/run.sh`。
 - **🔬 逆向工程笔记**——完整 USB 协议见 [`PROTOCOL.md`](PROTOCOL.md)，SDK 与校正分析见
   [`android2/REVERSE_ENGINEERING.md`](android2/REVERSE_ENGINEERING.md)。
 - **`android/`**——较早期的 Android 移植版，使用完全开源、不依赖 SDK 的处理流程。

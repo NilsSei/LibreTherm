@@ -151,6 +151,16 @@ versions must match); the jars are the same, with Skiko's Windows natives. Check
 
 `tools/make_test_mgt.py out.mgt [seconds]` (numpy) writes a synthetic recording to try it with.
 
+## Tests
+
+- `./gradlew test` (no camera, no native build): the shared pipeline — temporal denoise (still
+  noise, ghosting on a pan), flat field, °C/°F, image ops, fusion calibration — the `.mgt` format
+  phone ↔ desktop, and the HIK 4117 FRMI parser on synthetic frames. `PipelineGoldenTest` pins
+  the display stages' exact output: a refactor must keep its hashes; a deliberate change updates
+  them, with the reason in the commit.
+- `sh native/tests/run.sh` (host g++): the SR range guard of `app/src/main/cpp/sr_core.h` —
+  no output pixel beyond its 3×3 neighbourhood's range in the real frame.
+
 ## Third-party
 
 Compose Multiplatform, Skiko, Kotlin and kotlinx.coroutines (Apache 2.0); ncnn, Dynarmic and

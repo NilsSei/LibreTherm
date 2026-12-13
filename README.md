@@ -133,6 +133,8 @@ planned on the PC. Details and building:
   python3 viewer.py
   ```
 - **🧠 Train your own thermal SR model** — a Colab pipeline in [`sr_train/`](sr_train/README.md).
+- **🧪 Tests** — the shared image pipeline, the `.mgt` format and the HIK stream parser:
+  `./gradlew test` in `android2/desktop/`; the SR range guard (C++): `sh native/tests/run.sh` there.
 - **🔬 Reverse-engineering notes** — the full USB protocol in [`PROTOCOL.md`](PROTOCOL.md) and
   the SDK / calibration write-up in
   [`android2/REVERSE_ENGINEERING.md`](android2/REVERSE_ENGINEERING.md).
