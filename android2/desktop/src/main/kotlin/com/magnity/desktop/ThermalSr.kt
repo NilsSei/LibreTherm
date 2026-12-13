@@ -4,10 +4,10 @@ import java.io.File
 
 /**
  * The phone's Thermal SR model on the PC (native/sr/ltsr_jni.cpp: ncnn, the phone's range
- * guard): on a Vulkan GPU — Intel, AMD or NVIDIA — or on the CPU. In the jar under /sr/:
- * v6, the model the phone APK carries for ncnn (app/src/main/assets/model), and v7, the
- * phone's NPU model (sr_train/PLAN_V7.md) converted to ncnn (desktop/models/sr/): sharper,
- * about three times the work — for a discrete GPU.
+ * guard): on a Vulkan GPU — Intel, AMD or NVIDIA — or on the CPU. In the jar under /sr/, all
+ * from the phone APK (app/src/main/assets/model*): v7, its full model for 160×120
+ * (sr_train/PLAN_V7.md), and v6 with its medium and lite versions; v7 is sharper and about
+ * 2.4 times v6's work — for a discrete GPU.
  */
 object ThermalSr {
     class Gpu(val index: Int, val name: String, val kind: String)

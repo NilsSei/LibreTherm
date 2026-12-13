@@ -116,10 +116,18 @@ fun nativeTask(os: String, jdk: () -> String?) = tasks.register<Exec>("native${o
 val nativeLinux = nativeTask("linux") { jdkLinux }
 val nativeWindows = nativeTask("windows") { jdkWindows }
 sourceSets["main"].resources.srcDir(layout.buildDirectory.dir("native-res"))
-/** Thermal SR, into the jar under /sr/ (ThermalSr): v6 and its medium / lite versions, the phone
- *  APK's own models; v7, the phone's NPU model converted to ncnn (models/sr/). */
+/** Thermal SR, into the jar under /sr/ (ThermalSr), all the phone APK's own models: v7, its full
+ *  model for 160×120; v6, its full model for the Tinys' 256×192 (the graph takes any size), and
+ *  v6's medium / lite versions. */
 val srModels = tasks.register<Copy>("srModels") {
-    from("../app/src/main/assets/model") { include("thermal_160x120_fp16.param", "thermal_160x120_fp16.bin") }
+    from("../app/src/main/assets/model") {
+        include("thermal_160x120_fp16.param", "thermal_160x120_fp16.bin")
+        rename("thermal_(.*)", "thermal_v7_$1")
+    }
+    from("../app/src/main/assets/model") {
+        include("thermal_256x192_fp16.param", "thermal_256x192_fp16.bin")
+        rename("thermal_256x192_(.*)", "thermal_160x120_$1")
+    }
     from("../app/src/main/assets/model-medium") {
         include("thermal_160x120_fp16.param", "thermal_160x120_fp16.bin")
         rename("thermal_(.*)", "thermal_v6medium_$1")
@@ -128,7 +136,6 @@ val srModels = tasks.register<Copy>("srModels") {
         include("thermal_160x120_fp16.param", "thermal_160x120_fp16.bin")
         rename("thermal_(.*)", "thermal_v6lite_$1")
     }
-    from("models/sr")
     into(layout.buildDirectory.dir("sr-res/sr"))
 }
 sourceSets["main"].resources.srcDir(layout.buildDirectory.dir("sr-res"))

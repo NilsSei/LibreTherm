@@ -65,9 +65,9 @@ through its factory SDK run in an ARM64 emulator (`native/magbridge/`,
   away); a status bar with the camera's rate, the pictures shown per second and the SR at work.
   The picture follows the window, in proportion or stretched (**Display**). The language is
   the system's or picked under **Settings** (English, 繁體中文, 简体中文), switched at once.
-- **Thermal SR**: the phone's models (ncnn, `native/sr/`) — **v6 lite** (32), **v6 medium**
-  (48), **v6** (the APK's full model) and **v7**, the phone's NPU model converted to ncnn
-  (`models/sr/`, sr_train/PLAN_V7.md): sharper, about twice v6's work. **Auto** (model and
+- **Thermal SR**: the phone's models (ncnn, `native/sr/`), all taken from the APK — **v6 lite**
+  (32), **v6 medium** (48), **v6** and **v7**, the phone's full model for 160×120 since 2.17.10
+  (sr_train/PLAN_V7.md): sharper, about 2.4 times v6's work. **Auto** (model and
   device) times this computer once and remembers it: each model on a discrete GPU, or — with
   only an integrated one — on it and the CPU, keeping the faster; the CPU's thread count is
   timed too (a 4-core / 8-thread i5-8250U: 2 threads beat 7). The model is the sharpest that
