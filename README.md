@@ -65,7 +65,7 @@ SDK, and grew from there to other modules.
 | ⭕ **Flat field for bigger lenses** | A bigger or add-on lens leaves a colder ring at the edge: calibrate once on something uniform and it is taken off every frame — per camera (and gain), on the phone and the desktop, nothing written to the camera. |
 | 🔍 **Detail enhancement (DDE)** | Optional commercial-camera look: local contrast and edges brought out, flat areas quieter — display only, readouts untouched. |
 | 🎞️ **Frame interpolation ×2** | Optional: an in-between frame from optical flow on the thermal field doubles the picture rate — display only; readouts, snapshots and recordings use real frames. |
-| 🧠 **Multi-frame Thermal SR (v6)** | The built-in super-resolution reads the current frame and the two before it: about 0.2 dB closer to the ground truth than the single-frame v5 on held-out thermal frames and ~2 % sharper at edges on real MAG160 frames. A range guard keeps it from drawing any spot hotter or colder than what the sensor read around it. v5 is saved in `sr_train/models/v5/`. |
+| 🧠 **Multi-frame Thermal SR (v7)** | The built-in super-resolution reads the current frame and the two before it: about 0.4 dB closer to the ground truth than v6 (0.7 dB than the single-frame v5) on held-out thermal frames. A range guard keeps it from drawing any spot hotter or colder than what the sensor read around it. The Tiny cameras' 256×192 keeps the lighter v6, and a phone too slow for v7 steps down to the medium model by itself. v5 is saved in `sr_train/models/v5/`. |
 | 🎚️ **Adjustable emissivity** | Set ε from 0.10 to 1.00, with one-tap presets for skin, matte paint and wood. |
 | 🌡️ **°C or °F** | Show every temperature in Celsius or Fahrenheit; recordings stay in °C. |
 | 🚀 **4× AI super-resolution** | A thermal-tuned Real-ESRGAN model on the GPU via **ncnn + Vulkan** turns 160×120 into a crisp 640×480. |
@@ -205,6 +205,15 @@ Full notes and the APK for each version are in
 ### Desktop 0.1.0 — 2026-12-11 (preview)
 - First **LibreTherm Desktop** for Windows and Linux: plays `.mgt` recordings and shows / records
   Tiny1C / Tiny1B / Tiny2C live — see [Desktop app](#️-desktop-app-windows--linux--preview).
+
+### 2.17.10 — 2026-12-13
+- **v7 Thermal SR on every phone.** The sharper v7 model, until now only on phones whose NPU
+  runs it (2.16), is now the full model on the GPU and the CPU too: about 0.4 dB closer to the
+  ground truth than v6 on held-out thermal frames. It is about 2.4 times v6's work; a phone that
+  can't keep up steps down to the medium model by itself, as before. The NPU's self-check now
+  compares the NPU with the same network. The Tiny cameras (256×192) keep v6, on the GPU and the
+  NPU: v7 would not keep up at their size.
+- The APK is about 1.8 MB larger.
 
 ### 2.17.9 — 2026-12-13
 - **°C or °F.** A Temperature unit setting in the menu (above emissivity) shows every
