@@ -13,6 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import com.magnity.viewer.pipeline.Measure
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -84,8 +88,11 @@ fun PlaybackPane(vm: ViewerViewModel, pb: ThermalPlayback) {
                 val dispH = (bmp.height * scale).roundToInt()
                 val dispWdp = with(density) { dispW.toDp() }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    PlaybackImage(pb, bmp, dispW, dispH,
-                                  Modifier.size(dispWdp, with(density) { dispH.toDp() }))
+                    Box(Modifier.size(dispWdp, with(density) { dispH.toDp() })) {
+                        PlaybackImage(pb, bmp, dispW, dispH, Modifier.fillMaxSize())
+                        MeasureTools(pb.dragLine, { pb.dragLine = it }, { pb.clearMeasures() },
+                                     Modifier.align(Alignment.TopEnd).padding(8.dp))
+                    }
                     Spacer(Modifier.height(6.dp))
                     ColorBar(palette, vm.displayGamma, pb.scaleLo, pb.scaleHi, Modifier.width(dispWdp))
                 }
@@ -98,8 +105,8 @@ fun PlaybackPane(vm: ViewerViewModel, pb: ThermalPlayback) {
             verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
             Readout("MIN", pb.tempMin, COLD, pb.showMin) { pb.showMin = !pb.showMin }
             Readout("MAX", pb.tempMax, HOT, pb.showMax) { pb.showMax = !pb.showMax }
-            Readout(if (pb.roiBox != null) "ROI" else "SPOT", pb.roiCelsius(), Color.White,
-                    pb.spot != null || pb.roiBox != null) { pb.clearRoi() }
+            Readout(Measure.labels(pb.measures).lastOrNull() ?: "SPOT", pb.roiCelsius(), Color.White,
+                    pb.measures.isNotEmpty()) { pb.clearMeasures() }
         }
 
         if (pb.frameCount > 1) {
@@ -146,29 +153,30 @@ private fun PlaybackImage(
             onTap = { off ->
                 val gx = (off.x / cellW).toInt()
                 val gy = (off.y / cellH).toInt()
-                if (gx in 0 until pb.w && gy in 0 until pb.h) pb.setSpot(gx, gy)
+                if (gx in 0 until pb.w && gy in 0 until pb.h) pb.addPoint(gx, gy)
             },
-            onLongPress = { pb.clearRoi() },
+            onLongPress = { off -> pb.removeMeasureNear(off.x / cellW, off.y / cellH) },
         )
     }.pointerInput(pb, dispW, dispH) {
-        // drag: an area, as in the live view
-        var x0 = 0; var y0 = 0
+        // drag: a box or a line, as in the live view
+        var x0 = 0; var y0 = 0; var first = true
         detectDragGestures(
             onDragStart = { off ->
                 x0 = (off.x / cellW).toInt().coerceIn(0, pb.w - 1)
                 y0 = (off.y / cellH).toInt().coerceIn(0, pb.h - 1)
+                first = true
             },
         ) { change, _ ->
             change.consume()
             val x1 = (change.position.x / cellW).toInt().coerceIn(0, pb.w - 1)
             val y1 = (change.position.y / cellH).toInt().coerceIn(0, pb.h - 1)
-            pb.setBox(android.graphics.Rect(minOf(x0, x1), minOf(y0, y1),
-                                            maxOf(x0, x1) + 1, maxOf(y0, y1) + 1))
+            pb.dragMeasure(x0, y0, x1, y1, first)
+            first = false
         }
     }) {
         drawImage(image, dstSize = IntSize(dispW, dispH), filterQuality = FilterQuality.Low)
-        fun label(c: Offset, color: Color, v: Float) {
-            val label = com.magnity.viewer.pipeline.TempUnit.fmt(v)
+        fun label(c: Offset, color: Color, v: Float, tag: String? = null) {
+            val label = (tag?.let { "$it " } ?: "") + com.magnity.viewer.pipeline.TempUnit.fmt(v)
             labelPaint.color = color.toArgb()
             val tw = labelPaint.measureText(label)
             val tx = (c.x + 24f).coerceAtMost(size.width - tw - 4f)
@@ -182,18 +190,8 @@ private fun PlaybackImage(
         }
         if (pb.showMax) marker(pb.maxPos, HOT, pb.tempMax)
         if (pb.showMin) marker(pb.minPos, COLD, pb.tempMin)
-        pb.spot?.let { (sx, sy) ->
-            val c = Offset((sx + 0.5f) * cellW, (sy + 0.5f) * cellH)
-            drawLine(Color.White, c - Offset(18f, 0f), c + Offset(18f, 0f), 3f)
-            drawLine(Color.White, c - Offset(0f, 18f), c + Offset(0f, 18f), 3f)
-            pb.roiCelsius()?.let { label(c, Color.White, it) }
-        }
-        pb.roiBox?.let { b ->
-            val tl = Offset(b.left * cellW, b.top * cellH)
-            val sz = androidx.compose.ui.geometry.Size(b.width() * cellW, b.height() * cellH)
-            drawRect(Color.Black, tl, sz, style = Stroke(6f))
-            drawRect(Color.White, tl, sz, style = Stroke(3f))
-            pb.roiCelsius()?.let { label(Offset(tl.x + sz.width - 24f, tl.y), Color.White, it) }
+        drawMeasures(pb.measures, pb.shownField, pb.w, pb.h, 0f, 0f, cellW, cellH, { true }) { c, color, v, tag ->
+            label(c, color, v, tag)
         }
     }
 }

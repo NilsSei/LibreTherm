@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.magnity.viewer.media.ThermalStream
+import com.magnity.viewer.pipeline.Measure
 import com.magnity.viewer.pipeline.ImageOps
 import com.magnity.viewer.pipeline.Palettes
 import com.magnity.viewer.pipeline.TemporalDenoise
@@ -54,29 +55,31 @@ class ThermalPlayback(private val reader: ThermalStream.Reader, val name: String
     var scaleHi by mutableFloatStateOf(1f); private set
     /** Time of the shown frame since the start of the capture. */
     var tMs by mutableLongStateOf(0L); private set
-    /** Tapped position in the native grid, null = none. */
-    var spot by mutableStateOf<Pair<Int, Int>?>(null)
-    /** Dragged area (right/bottom exclusive), as in the live view; one of the two at a time. */
-    var roiBox by mutableStateOf<android.graphics.Rect?>(null)
+    /** Points, boxes and lines on the native grid, as in the live view (issue #5). */
+    var measures by mutableStateOf<List<Measure>>(emptyList()); private set
+    /** What a drag draws: a line, or (false) a box. */
+    var dragLine by mutableStateOf(false)
 
-    fun setSpot(x: Int, y: Int) { roiBox = null; spot = x to y }
-    fun setBox(r: android.graphics.Rect) { spot = null; roiBox = r }
-    fun clearRoi() { spot = null; roiBox = null }
+    fun addPoint(x: Int, y: Int) { measures = Measure.add(measures, Measure.Point(x, y)) }
+    fun dragMeasure(x0: Int, y0: Int, x1: Int, y1: Int, first: Boolean) {
+        val m = if (dragLine) Measure.Line(x0, y0, x1, y1) else Measure.box(x0, y0, x1, y1)
+        measures = if (first || measures.isEmpty()) Measure.add(measures, m) else measures.dropLast(1) + m
+    }
+    fun removeMeasureNear(x: Float, y: Float) { measures = Measure.removeNearest(measures, x, y) }
+    fun clearMeasures() { measures = emptyList() }
     var showMin by mutableStateOf(true)
     var showMax by mutableStateOf(true)
 
     private var field: FloatArray? = null
 
-    fun spotCelsius(): Float? {
-        val (x, y) = spot ?: return null
-        if (x < 0 || y < 0 || x >= w || y >= h) return null
-        return field?.getOrNull(y * w + x)
-    }
+    /** The shown frame's °C (native grid), null before the first one. */
+    val shownField: FloatArray? get() = this.field
 
-    /** SPOT's pixel or the box's mean on the shown frame, °C. */
+    /** The newest measurement's value on the shown frame (a point's °C, a box's mean, a
+     *  line's maximum). */
     fun roiCelsius(): Float? {
-        val b = roiBox ?: return spotCelsius()
-        return ImageOps.boxMean(field ?: return null, w, h, b)
+        val m = measures.lastOrNull() ?: return null
+        return m.read(field ?: return null, w, h)?.let { m.main(it) }
     }
 
     fun seekTo(i: Int) { index = i.coerceIn(0, frameCount - 1) }

@@ -78,6 +78,7 @@ import com.magnity.viewer.pipeline.Fusion
 import com.magnity.viewer.pipeline.FusionCalibration
 import com.magnity.viewer.pipeline.Palettes
 import com.magnity.viewer.pipeline.SrTier
+import com.magnity.viewer.pipeline.Measure
 import com.magnity.viewer.pipeline.TempUnit
 import com.magnity.viewer.usb.Gain
 import kotlinx.coroutines.CoroutineScope
@@ -437,6 +438,10 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                         if (zoomBtn) {
                             ZoomResetButton(glide, Modifier.align(Alignment.BottomEnd).padding(8.dp))
                         }
+                        if (vm.measureOn && !pickPalette && !fr.videoOnly) {
+                            MeasureTools(vm.dragLine, { vm.dragLine = it }, { vm.clearMeasures() },
+                                         Modifier.align(Alignment.TopEnd).padding(8.dp))
+                        }
                         if (pickPalette) {
                             PaletteGrid(fr, vm.paletteName, vm.shownGamma, Modifier.fillMaxSize()) { n ->
                                 if (n != null) vm.paletteName = n
@@ -485,10 +490,10 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
             Readout("MIN", rd?.tempMin, COLD, vm.showMinRoi) { vm.showMinRoi = !vm.showMinRoi }
             Readout("MAX", rd?.tempMax, HOT, vm.showMaxRoi) { vm.showMaxRoi = !vm.showMaxRoi }
             Readout("CTR", vm.centerCelsius(rd), ACCENT, vm.showCenter) { vm.showCenter = !vm.showCenter }
-            // tap here to switch SPOT on, then tap the image: SPOT (one pixel), drag: ROI
-            // (mean of the box); tap here again: off and cleared
-            Readout(if (vm.roiBox != null) "ROI" else "SPOT", vm.roiCelsius(rd), Color.White,
-                    vm.spotOn) { vm.toggleSpot() }
+            // tap here to switch measuring on, then tap the image: a point, drag: a box or a
+            // line; tap here again: off and all cleared. Shows the newest one (its tag).
+            Readout(Measure.labels(vm.measures).lastOrNull() ?: "SPOT", vm.roiCelsius(rd), Color.White,
+                    vm.measureOn) { vm.toggleMeasure() }
             Spacer(Modifier.weight(1f))
             // stacked so four readouts still fit one row on a ~390 dp phone
             // no wrapping: a wide readout used to push ε onto a second line, the row grew
@@ -781,7 +786,7 @@ private fun ThermalImage(
                             if (down >= 2) vm.wideZoomBy(ev.calculateZoom())
                             ev.changes.forEach { it.consume() }
                         }
-                    } else if (pinch || (down == 1 && !vm.spotOn && vm.viewZoom > 1.001f)) {
+                    } else if (pinch || (down == 1 && !vm.measureOn && vm.viewZoom > 1.001f)) {
                         if (down >= 2) {
                             val c = ev.calculateCentroid(useCurrent = true)
                             vm.zoomViewAt(vm.viewZoom * ev.calculateZoom(), c.x / dispW, c.y / dispH)
@@ -793,29 +798,31 @@ private fun ThermalImage(
                 } while (ev.changes.any { it.pressed })
             } finally { osd.active = false }
         }
-    }.then(if (!vm.spotOn) Modifier else Modifier.pointerInput(fr.w, fr.h, dispW, dispH, r) {
+    }.then(if (!vm.measureOn) Modifier else Modifier.pointerInput(fr.w, fr.h, dispW, dispH, r) {
         detectTapGestures(
             onTap = { off ->
                 val (gx, gy) = grid(off)
                 // outside the thermal inset there is no temperature to read
-                if (gx in 0 until fr.w && gy in 0 until fr.h) vm.setSpot(gx, gy)
+                if (gx in 0 until fr.w && gy in 0 until fr.h) vm.addPoint(gx, gy)
             },
-            onLongPress = { vm.clearRoi() },
+            onLongPress = { off ->
+                val g = geom()
+                vm.removeMeasureNear((off.x - g.left) / g.cellW, (off.y - g.top) / g.cellH)
+            },
         )
     }.pointerInput(fr.w, fr.h, dispW, dispH, r) {
-        // drag: an area from where the finger went down to where it is, clipped to the grid
-        var x0 = 0; var y0 = 0
+        // drag: a box or a line from where the finger went down to where it is, on the grid
+        var x0 = 0; var y0 = 0; var first = true
         detectDragGestures(
             onDragStart = { off ->
                 val (gx, gy) = grid(off)
-                x0 = gx.coerceIn(0, fr.w - 1); y0 = gy.coerceIn(0, fr.h - 1)
+                x0 = gx.coerceIn(0, fr.w - 1); y0 = gy.coerceIn(0, fr.h - 1); first = true
             },
         ) { change, _ ->
             change.consume()
             val (gx, gy) = grid(change.position)
-            val x1 = gx.coerceIn(0, fr.w - 1); val y1 = gy.coerceIn(0, fr.h - 1)
-            vm.setBox(android.graphics.Rect(minOf(x0, x1), minOf(y0, y1),
-                                            maxOf(x0, x1) + 1, maxOf(y0, y1) + 1))
+            vm.dragMeasure(x0, y0, gx.coerceIn(0, fr.w - 1), gy.coerceIn(0, fr.h - 1), first)
+            first = false
         }
     })) {
         val g = geom()
@@ -827,8 +834,8 @@ private fun ThermalImage(
         // zoomed in, markers outside the window are not drawn (their labels would be
         // pushed onto the picture's edge)
         fun onScreen(c: Offset) = c.x >= 0f && c.y >= 0f && c.x <= size.width && c.y <= size.height
-        fun label(c: Offset, color: Color, v: Float) {
-            val label = TempUnit.fmt(v)
+        fun label(c: Offset, color: Color, v: Float, tag: String? = null) {
+            val label = (tag?.let { "$it " } ?: "") + TempUnit.fmt(v)
             labelPaint.color = color.toArgb()
             val tw = labelPaint.measureText(label)
             val asc = -labelPaint.ascent(); val desc = labelPaint.descent()
@@ -865,21 +872,9 @@ private fun ThermalImage(
                 label(c, ACCENT, v)
             }
         }
-        vm.spot?.let { (sx, sy) ->
-            val c = Offset(left + (sx + 0.5f) * cellW, top + (sy + 0.5f) * cellH)
-            drawLine(Color.White, c - Offset(18f, 0f), c + Offset(18f, 0f), 3f)
-            drawLine(Color.White, c - Offset(0f, 18f), c + Offset(0f, 18f), 3f)
-            if (!fr.videoOnly && onScreen(c)) vm.roiCelsius(rd)?.let { label(c, Color.White, it) }
-        }
-        vm.roiBox?.let { b ->
-            val tl = Offset(left + b.left * cellW, top + b.top * cellH)
-            val sz = Size(b.width() * cellW, b.height() * cellH)
-            drawRect(Color.Black, tl, sz, style = Stroke(6f))
-            drawRect(Color.White, tl, sz, style = Stroke(3f))
-            // the mean, above the box's top-right corner
-            val at = Offset(tl.x + sz.width - 24f, tl.y)
-            if (!fr.videoOnly && onScreen(at)) vm.roiCelsius(rd)?.let { label(at, Color.White, it) }
-        }
+        // the user's points, boxes and lines, read on the readout frame
+        drawMeasures(vm.measures, if (fr.videoOnly || rd.w != fr.w || rd.h != fr.h) null else rd.temps,
+                     fr.w, fr.h, left, top, cellW, cellH, ::onScreen) { c, color, v, tag -> label(c, color, v, tag) }
         // AF regions the HAL reports — dashed cyan, compare with the requested window
         fr.afHalBoxes?.forEach { b ->
             drawRect(HAL_AF, Offset(g.x(b.left), g.y(b.top)),

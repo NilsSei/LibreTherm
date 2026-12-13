@@ -38,12 +38,13 @@ kotlin {
         )
     }
     // Tests (`./gradlew test`, src/test/kotlin): the shared pipeline as compiled above, plus
-    // phone-only files that are plain Kotlin (fusion calibration).
+    // phone-only files that are plain Kotlin (fusion calibration, measurements).
     sourceSets["test"].kotlin.apply {
         srcDir(phoneSrc)
         include(
             "com/magnity/**/*Test.kt",
             "com/magnity/viewer/pipeline/FusionCalibration.kt",
+            "com/magnity/viewer/pipeline/Measure.kt",
         )
     }
 }

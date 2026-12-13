@@ -42,6 +42,7 @@ import com.magnity.viewer.pipeline.Fusion
 import com.magnity.viewer.pipeline.FusionCalibration
 import com.magnity.viewer.pipeline.TempUnit
 import com.magnity.viewer.pipeline.ImageOps
+import com.magnity.viewer.pipeline.Measure
 import com.magnity.viewer.pipeline.AutoGamma
 import com.magnity.viewer.pipeline.RangeGlide
 import com.magnity.viewer.pipeline.DetailEnhance
@@ -592,21 +593,29 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     /** From the Activity's onStart / onStop; read by the processing loop too. */
     @Volatile private var appVisible = true
 
-    var spot: Pair<Int, Int>? by mutableStateOf(null)   // oriented (x,y), null = none
-    /** Dragged area on the oriented grid (right/bottom exclusive); replaces [spot] and is
-     *  replaced by it — one ROI at a time. Cleared like SPOT: its readout, or a long press
-     *  while [spotOn]. */
-    var roiBox: android.graphics.Rect? by mutableStateOf(null)
+    /** The user's points, boxes and lines on the oriented grid (issue #5), oldest first,
+     *  at most [Measure.MAX]; each labelled on the picture. */
+    var measures by mutableStateOf<List<Measure>>(emptyList()); private set
 
-    /** SPOT / ROI switched on from its readout: only then does a tap (SPOT) or a drag (ROI)
-     *  on the picture place one — a stray touch places nothing. */
-    var spotOn by mutableStateOf(false); private set
+    /** ROI switched on from its readout: only then does a tap (a point) or a drag (a box or
+     *  a line) on the picture place one — a stray touch places nothing. */
+    var measureOn by mutableStateOf(false); private set
+    /** What a drag draws while [measureOn]: a line, or (false) a box. */
+    var dragLine by mutableStateOf(false)
 
-    fun setSpot(x: Int, y: Int) { roiBox = null; spot = x to y; refreshReadings() }
-    fun setBox(r: android.graphics.Rect) { spot = null; roiBox = r; refreshReadings() }
-    fun clearRoi() { spot = null; roiBox = null }
-    /** The SPOT readout: on (then tap or drag the picture), or off and cleared. */
-    fun toggleSpot() { if (spotOn) { spotOn = false; clearRoi() } else spotOn = true }
+    fun addPoint(x: Int, y: Int) { measures = Measure.add(measures, Measure.Point(x, y)); refreshReadings() }
+    /** A drag from ([x0], [y0]) to ([x1], [y1]): [first] adds the box / line, later calls
+     *  move its far end. */
+    fun dragMeasure(x0: Int, y0: Int, x1: Int, y1: Int, first: Boolean) {
+        val m = if (dragLine) Measure.Line(x0, y0, x1, y1) else Measure.box(x0, y0, x1, y1)
+        measures = if (first || measures.isEmpty()) Measure.add(measures, m) else measures.dropLast(1) + m
+        refreshReadings()
+    }
+    /** Long press: the measurement nearest to ([x], [y]) (grid units) goes. */
+    fun removeMeasureNear(x: Float, y: Float) { measures = Measure.removeNearest(measures, x, y) }
+    fun clearMeasures() { measures = emptyList() }
+    /** The ROI readout: on (then tap or drag the picture), or off and cleared. */
+    fun toggleMeasure() { if (measureOn) { measureOn = false; clearMeasures() } else measureOn = true }
 
     var lastFrame by mutableStateOf<FrameResult?>(null); private set
     /** The last real frame on screen: what captures take while an in-between frame shows
@@ -3178,7 +3187,7 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var thermalWriter: ThermalStream.Writer? = null
 
     private fun composite(fr: FrameResult) = FrameComposer.compose(
-        fr, displayLut(), showMaxRoi, showMinRoi, spot, roiBox, roiCelsius(fr),
+        fr, displayLut(), showMaxRoi, showMinRoi, measures,
         if (showCenter) centerCelsius(fr) else null)
 
     fun takeScreenshot() {
@@ -3370,18 +3379,12 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- measurement ----------------------------------------------------------
 
-    fun spotCelsius(fr: FrameResult? = lastFrame): Float? {
-        fr ?: return null
-        val (x, y) = spot ?: return null
-        if (x < 0 || y < 0 || x >= fr.w || y >= fr.h) return null
-        return fr.temps.getOrNull(y * fr.w + x)
-    }
-
-    /** The ROI's reading: SPOT's pixel, or the mean of the dragged area. Raw °C. */
+    /** The ROI readout: the newest measurement's value (a point's °C, a box's mean, a
+     *  line's maximum) on [fr]. Raw °C. */
     fun roiCelsius(fr: FrameResult? = lastFrame): Float? {
         fr ?: return null
-        val r = roiBox ?: return if (spot != null) spotCelsius(fr) else null
-        return ImageOps.boxMean(fr.temps, fr.w, fr.h, r)
+        val m = measures.lastOrNull() ?: return null
+        return m.read(fr.temps, fr.w, fr.h)?.let { m.main(it) }
     }
 
     /** CTR: mean of the pixels at the grid's geometric centre — the 2×2 block on an even
