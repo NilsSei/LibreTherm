@@ -57,7 +57,7 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 | 📱 **支持 Android 15+** | 原厂 MAG-Cx / MAG-Mx 跑不动的地方，它可以。 |
 | 🌡️ **真实绝对温度** | 直接取自原厂 SDK，已完整校正，免手动标定。 |
 | 📷 **一个 App 多款模组** | Magnity MAG160 / MAG-Mx、InfiRay **Tiny2C**、**Tiny1C** / **Tiny1B**、高德 **MobIR 2S**（256×192），以及海康 **TB-4117** — 插哪台都会自动识别。 |
-| 🎯 **MIN / MAX / CTR / SPOT / ROI 标记** | 一眼找出最热、最冷点，中心十字直接读温，开启 SPOT 后点一下测单点、拖动框选测区域平均，配合实时色条与平滑跟随的自动范围。 |
+| 🎯 **MIN / MAX / CTR 标记与多点、方框、线段测温** | 一眼找出最热、最冷点，中心十字直接读温；开启 SPOT 后最多同时放 6 个测量——点一下是测温点，拖动画方框或线段——温度直接标在画面上（框显示平均，框与线另标出各自的最高与最低点），拍照与录像也会带上；配合实时色条与平滑跟随的自动范围。 |
 | 🤏 **丝滑缩放** | 双指缩放放大热像画面的任何位置，最高 8×，并可拖动查看（SPOT 关闭时单指即可）；透明的 1× 键平滑回到全画面；捏合时显示倍率，可见光融合的广域搜索也能捏合 — 只影响画面，读数与录像仍是整张画面。 |
 | ⭕ **平场校正（镜头锅盖）** | 大镜头或外加镜头造成边缘冷一圈：对着均匀物体校正一次，之后每帧自动扣除——每台相机（与增益）各一份，手机与电脑版都有，不写入相机。 |
 | 🔍 **细节增强（DDE）** | 可选的商用热像仪风格：带出局部对比与边缘、平坦区更干净 — 只影响画面，不影响读数。 |
@@ -79,10 +79,17 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 
 ## 🚀 开始使用
 
+> [!IMPORTANT]
+> **2.17.11 起有两个 APK，选一个下载。**
+> - **`LibreTherm-<版本>-arm64.apk`**（约 110 MB）：适用大多数手机。**不确定就下载这个。**
+> - **`LibreTherm-<版本>-arm64-snapdragon.apk`**（约 270 MB）：只适用 **骁龙 8 Gen 2、8 Gen 3、8 Elite、8 Gen 5、8 Elite Gen 5** 手机，多了用 NPU 加速超分和 AI 对齐；其他手机装了只是多 160 MB 用不到的文件。
+>
+> 两个版本都支持所有相机，可以互相覆盖安装，设置和校准都会保留。通用版装在上述骁龙手机上时，会提示你一次。
+
 1. **从 [Releases](https://github.com/delphicchen/LibreTherm/releases) 下载 APK**（arm64；2.8 起 Android 10 及以上，2.7 需 Android 13 及以上），或自行编译：
    ```sh
    cd android2
-   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleDebug
+   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleRelease   # → app/build/outputs/apk/release/
    ```
 2. 用 **USB-C OTG 转接头**把热像仪接到手机。
 3. 打开 App、允许 USB 权限——画面就出来了。
@@ -107,13 +114,13 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 | 🌐 **界面** | 上方工具栏放常用功能，侧栏分「显示／测量／画质／设置」四页、可以收起；画面随窗口缩放（可选保持比例或填满）；界面语言可选繁中、简中、English 或跟随系统。 |
 | 🔄 **旋转、镜像、AUTO γ** | 画面转 90° / 180° / 270°、左右镜像，录像文件和每台热像仪各自记住，录像照画面方向保存（和手机一样）；AUTO γ 让 γ 跟着场景。 |
 
-**下载**：[desktop-v0.3.6](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.6)，免安装、已内置 Java：
+**下载**：[desktop-v0.3.7](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.7)，免安装、已内置 Java：
 
-- **Windows 10 / 11（x64）**：`LibreTherm-desktop-0.3.6-windows-x64.exe`——单个文件，双击即可打开。
+- **Windows 10 / 11（x64）**：`LibreTherm-desktop-0.3.7-windows-x64.exe`——单个文件，双击即可打开。
   首次启动会解压到 `%LOCALAPPDATA%\LibreTherm`（约 85 MB，几秒钟），之后启动很快。
   目前没有代码签名，SmartScreen 可能会拦：点 **更多信息 → 仍要运行**。另有免安装 `.zip`
   （文件夹里的 `LibreTherm.exe`）。
-- **Linux（x64）**：`LibreTherm-desktop-0.3.6-linux-amd64.deb`（Debian 12 及以上 / Ubuntu 22.04 及以上：`sudo apt install ./LibreTherm-desktop-0.3.6-linux-amd64.deb`，装好后在「图形」菜单里），或解开 `LibreTherm-desktop-0.3.6-linux-x64.tar.gz`，运行 `LibreTherm/bin/LibreTherm`。
+- **Linux（x64）**：`LibreTherm-desktop-0.3.7-linux-amd64.deb`（Debian 12 及以上 / Ubuntu 22.04 及以上：`sudo apt install ./LibreTherm-desktop-0.3.7-linux-amd64.deb`，装好后在「图形」菜单里），或解开 `LibreTherm-desktop-0.3.7-linux-x64.tar.gz`，运行 `LibreTherm/bin/LibreTherm`。
 
 **接下来**：实机测试（Tiny、HIK、Windows）、可见光融合；高德 MobIR 不在电脑版规划内。细节与编译方式见 [`android2/desktop/`](android2/desktop/README.md)。
 
@@ -127,6 +134,8 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
   python3 viewer.py
   ```
 - **🧠 训练你自己的热成像超分辨率模型**——Colab 流程在 [`sr_train/`](sr_train/README.md)。
+- **🧪 自动化测试**——共用的图像处理、`.mgt` 格式、海康串流解析：在 `android2/desktop/` 运行 `./gradlew test`；
+  超分的范围保护（C++）：在同一处运行 `sh native/tests/run.sh`。
 - **🔬 逆向工程笔记**——完整 USB 协议见 [`PROTOCOL.md`](PROTOCOL.md)，SDK 与校正分析见
   [`android2/REVERSE_ENGINEERING.md`](android2/REVERSE_ENGINEERING.md)。
 - **`android/`**——较早期的 Android 移植版，使用完全开源、不依赖 SDK 的处理流程。
@@ -135,6 +144,14 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 
 完整说明与各版本 APK 都在
 [Releases](https://github.com/delphicchen/LibreTherm/releases)。
+
+### 电脑版 0.3.7 — 2026-12-14（预览）
+- **AUTO 按实际画面选更快的处理器**：超分用哪个处理器原本只在开始时测一次；集显可能在那次测量胜出，
+  实际画面却比 CPU 慢（Intel UHD 620 笔记本：测量 42 ms，实际 107–113 ms，CPU 65–76 ms）。AUTO 现在也看
+  实际画面的耗时，另一个更快就换过去：那台笔记本含超分每帧从 136 ms 降到 54–61 ms（约 7 → 16 fps），
+  跟得上 MAG160 的 15 fps。独立显卡不受影响。
+- **补帧更快**：同手机 2.17.11，用 SSE 一次算 4 个像素，画面逐位相同；单核每张 480×640 从 9.7 ms
+  降到 4.5 ms。
 
 ### 电脑版 0.3.6 — 2026-12-13（预览）
 - **°C 或 °F**：设置 → 温度单位，可把所有读数、标记、色条、图表、导出的图片和输入的温度（范围、反射温度）
@@ -188,6 +205,33 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 ### 电脑版 0.1.0 — 2026-12-11（预览）
 - 第一个 Windows / Linux **电脑版**：播放 `.mgt` 温度文件，Tiny1C / Tiny1B / Tiny2C 实时画面与录像——
   见[电脑版](#️-电脑版windows--linux-预览)。
+
+### 2.17.11 — 2026-12-14
+- **两个 APK**：通用版（约 110 MB）和骁龙 8 Gen 2 以上 NPU 专用版（约 270 MB），见“开始使用”。
+- **多点、方框、线段同时测温**（issue #5）：开启 SPOT 后，点一下放测温点、拖动画方框或线段，
+  最多 6 个；每个都标在画面上（P1、B1、L1），方框和线段另外标出各自的最高、最低点，拍照、
+  录像和回放都会带上。
+- **不再自己跳回前台**：插着 MAG160 离开 app 时，几秒后 app 可能自己跳回来。原因是手机为了省电
+  会冻结后台 app，MAG160 的数据没人读就会断开重连，Android 把这当成刚插上相机。现在 app 进入
+  后台时 MAG160 就停止传送画面，回来时立刻恢复（约 1 秒画面就回来）；在后台时也不再请求 USB
+  权限（以前会在 app 后面留下一个权限对话框）。录像中进入后台时照旧继续录，直到手机冻结 app 为止。
+- **更流畅**：发布改用正式（release）打包，不再是调试版。小米 14T Pro + MAG160 实测：UI 主线程
+  的工作少 30%，每帧预处理从 4 ms 降到 1 ms，整个 app 的 CPU 少 12%。签名不变，照常覆盖 2.17.10 安装。
+- **显示由哪个处理器出图**：按钮行最右边（fps 下方）的标签显示「加速 NPU」、「GPU」或「CPU」，
+  分别对应热成像超分用的处理器、Anime4K、AI 上色或普通路径。打档刷新按钮缩到刚好放下文字。
+  这取代 2.17.2 加在 fps 下方的「SR NPU」——那个因为程序错误其实从没显示过。
+- **可指定超分用哪个处理器**：点加速标签会弹出菜单：「自动」和以前一样（NPU 通过检查且更快就用
+  NPU，否则 GPU，再否则 CPU），也可以手动指定 NPU、GPU 或 CPU——用来对比，或避开某些手机上有问题的
+  NPU、GPU 驱动。手机没有的选项会变灰，手动指定时标签显示「手动」；若正在用其他放大方式，选了就会切回热成像超分。手动选 NPU 时，即使不是更快的
+  也照用，但画出来必须一样；这台手机的 NPU 跑不了时，会提示改用哪个。
+- **补帧更快**：中间帧改用向量指令（手机是 NEON，电脑是 SSE）一次算 4 个像素，条件是它们的来源像素
+  刚好相邻（测试中约占画面 90%），结果和以前逐位相同。小米 14T Pro 上每帧从 9.3 ms 降到 5.6 ms
+  （电脑单核 9.7 → 4.5 ms）。
+- **侧边菜单不再每帧重画**：菜单里有两个显示会读取最新画面，所以不管菜单有没有打开，整个菜单每秒都
+  重建 30 次。小米 14T Pro + MAG160 实测：超时的 UI 帧从 12% 降到 3%，app 整体 CPU 从 1.18 降到 1.00
+  个核心（含补帧加速）。
+- 热成像超分跟不上时先把 v7 换成 v6，再逐级降一档。
+- Debug 画面多了界面每帧耗时和内存回收次数。
 
 ### 2.17.10 — 2026-12-13
 - **所有手机都用 v7 超分。** 更锐利的 v7 原本只在 NPU 跑得动的手机上使用（2.16 起），现在
@@ -398,7 +442,7 @@ Magnity **MAG-Mx / MAG-Cx** USB 热像仪（VID `0x833C`）硬件很好，但原
 - **支持 Android 10 以上**（2.7 要 Android 13）。鸿蒙 2–4 可能可用（未测），鸿蒙 NEXT / 5 无法安装
   APK。Android 13 以前界面语言跟随系统。
 - **超分模型大小：完整 / 中量 / 轻量**（菜单内）— 内置中量与轻量，每帧运算约 1/2、1/4：手机比较不烫、
-  省电，画面略软。热成像超分跟不上时逐级降一档，最轻仍不行才改用 Anime4K。**加载超分模型（.zip）**
+  省电，画面略软。热成像超分跟不上时先把 v7 换成 v6（2.17.11 起），再逐级降一档，最轻仍不行才改用 Anime4K。**加载超分模型（.zip）**
   会自动按大小归档。
 - **最小温宽（自动范围）**，默认 1.0 °C，菜单可调 0.2–3 °C 并附说明：温差很小的场景不再把传感器噪声
   撑成斑块和假纹理。录下的 `.mgt` 回放也套用同样范围。

@@ -123,6 +123,52 @@ class Hik4117Source(val device: UsbDevice) : ThermalSource {
         /** sizeof(USB_THERMAL_STREAM_TEMP_S); the heat-map header (…_TEMP_HOT) is longer. */
         private const val FRMI_TEMP_HEAD = 132
 
+        /**
+         * The temperature matrix of a FRMI frame at [k], as 120×160 milli-°C, or null when it
+         * has none. STREAM_RT_DATA_INFO_S gives w×h (120×160, or 160×120 — turned clockwise to
+         * portrait); STREAM_FS_SUPPLE_INFO_TEMP mode 0 = f32 °C, 1 = u16 ÷ dwTmScale + dwTmOffset
+         * (read as kelvin when it averages above 150). Null too if over 1 % is not °C-like.
+         * Pure (no device state), so the desktop tests can feed it synthetic frames.
+         */
+        internal fun frmiTemps(b: ByteArray, n: Int, k: Int): IntArray? {
+            if (k < 0 || k + 16 > n) return null
+            val head = le32(b, k + 4)
+            val rt = k + if (head > FRMI_TEMP_HEAD) 20 else 16
+            if (head < 16 || rt + 64 > n) return null
+            val w = le32(b, rt + 28); val h = le32(b, rt + 32)
+            if (!((w == W && h == H) || (w == H && h == W))) return null
+            val mode = le32(b, rt + 48)
+            val scale = le32(b, rt + 52).coerceAtLeast(1).toFloat(); val off = le32(b, rt + 56)
+            val px = W * H
+            val bytes = px * (if (mode == 1) 2 else 4)
+            // dwLen = matrix + 4 (SDK); on hardware the 4 bytes come first — read from k + head
+            // they made the matrix one pixel late: 0.0 °C as MIN, a seam along one edge
+            val d = k + head + if (le32(b, k + 12) == bytes + 4) 4 else 0
+            if (d + bytes > n) return null
+            val bb = ByteBuffer.wrap(b, 0, n).order(ByteOrder.LITTLE_ENDIAN)
+            val c = FloatArray(px) {
+                if (mode == 1) (bb.getShort(d + it * 2).toInt() and 0xffff) / scale + off
+                else bb.getFloat(d + it * 4)
+            }
+            if (mode == 1 && c.average() > 150) for (i in c.indices) c[i] -= 273.15f
+            if (c.count { !it.isFinite() || it < -60f || it > 1000f } * 100 > px) return null
+            // newer firmware: a few pixels (the first one at least) arrive as exactly 0 —
+            // MIN pinned at 0.0 °C in the top-left corner. Take the next real pixel instead.
+            if (mode != 1) {
+                val holes = c.count { it == 0f }
+                if (holes in 1..px / 100) {
+                    val good = c.indexOfFirst { it != 0f && it.isFinite() }
+                    var last = if (good >= 0) c[good] else 0f
+                    for (i in c.indices) if (c[i] == 0f) c[i] = last else last = c[i]
+                }
+            }
+            return IntArray(px) { i ->
+                val x = i % W; val y = i / W
+                val f = if (w == W) c[i] else c[(W - 1 - x) * H + y]
+                if (f.isFinite()) (f.coerceIn(-60f, 1000f) * 1000f).roundToInt() else 0
+            }
+        }
+
         private const val LEGACY_NO_WRITE = "legacy protocol: writes not decoded yet"
 
         /** Legacy reads: how the OUT command is framed and timed ([legacyProbe]). The
@@ -1282,51 +1328,6 @@ class Hik4117Source(val device: UsbDevice) : ThermalSource {
         val dl = minOf(len, n - d)
         sb.append(" ·").append(if (mode == 1) u16Range(b, d, dl) else u16Range(b, d, dl) + f32Range(b, d, dl))
         return sb.toString()
-    }
-
-    /**
-     * The temperature matrix of a FRMI frame at [k], as 120×160 milli-°C, or null when it
-     * has none. STREAM_RT_DATA_INFO_S gives w×h (120×160, or 160×120 — turned clockwise to
-     * portrait); STREAM_FS_SUPPLE_INFO_TEMP mode 0 = f32 °C, 1 = u16 ÷ dwTmScale + dwTmOffset
-     * (read as kelvin when it averages above 150). Null too if over 1 % is not °C-like.
-     */
-    private fun frmiTemps(b: ByteArray, n: Int, k: Int): IntArray? {
-        if (k < 0 || k + 16 > n) return null
-        val head = le32(b, k + 4)
-        val rt = k + if (head > FRMI_TEMP_HEAD) 20 else 16
-        if (head < 16 || rt + 64 > n) return null
-        val w = le32(b, rt + 28); val h = le32(b, rt + 32)
-        if (!((w == W && h == H) || (w == H && h == W))) return null
-        val mode = le32(b, rt + 48)
-        val scale = le32(b, rt + 52).coerceAtLeast(1).toFloat(); val off = le32(b, rt + 56)
-        val px = W * H
-        val bytes = px * (if (mode == 1) 2 else 4)
-        // dwLen = matrix + 4 (SDK); on hardware the 4 bytes come first — read from k + head
-        // they made the matrix one pixel late: 0.0 °C as MIN, a seam along one edge
-        val d = k + head + if (le32(b, k + 12) == bytes + 4) 4 else 0
-        if (d + bytes > n) return null
-        val bb = ByteBuffer.wrap(b, 0, n).order(ByteOrder.LITTLE_ENDIAN)
-        val c = FloatArray(px) {
-            if (mode == 1) (bb.getShort(d + it * 2).toInt() and 0xffff) / scale + off
-            else bb.getFloat(d + it * 4)
-        }
-        if (mode == 1 && c.average() > 150) for (i in c.indices) c[i] -= 273.15f
-        if (c.count { !it.isFinite() || it < -60f || it > 1000f } * 100 > px) return null
-        // newer firmware: a few pixels (the first one at least) arrive as exactly 0 —
-        // MIN pinned at 0.0 °C in the top-left corner. Take the next real pixel instead.
-        if (mode != 1) {
-            val holes = c.count { it == 0f }
-            if (holes in 1..px / 100) {
-                val good = c.indexOfFirst { it != 0f && it.isFinite() }
-                var last = if (good >= 0) c[good] else 0f
-                for (i in c.indices) if (c[i] == 0f) c[i] = last else last = c[i]
-            }
-        }
-        return IntArray(px) { i ->
-            val x = i % W; val y = i / W
-            val f = if (w == W) c[i] else c[(W - 1 - x) * H + y]
-            if (f.isFinite()) (f.coerceIn(-60f, 1000f) * 1000f).roundToInt() else 0
-        }
     }
 
     private fun u16Range(b: ByteArray, off: Int, len: Int): String {

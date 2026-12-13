@@ -148,7 +148,10 @@
     <string name="copy_report">Copy report</string>
     <string name="n_report_copied">Report copied</string>
     <string name="disconnect">Disconnect</string>
-    <string name="help_live">Tap the image to place SPOT, drag a box for ROI (its mean), long-press to clear.\nTap MIN / MAX / CTR / SPOT under the image to hide a marker.\nRed ring = MAX, green ring = MIN, blue cross = CTR (centre).</string>
+    <string name="measure_box">Box</string>
+    <string name="measure_line">Line</string>
+    <string name="measure_clear">Clear</string>
+    <string name="help_live">Tap SPOT under the image, then tap the image for a point, or drag for a box or a line (the chips at the top right choose); long-press one to remove it. Up to 6 at once: a point shows its temperature, a box its mean, and a box or a line its own hottest (red dot) and coldest (green dot) pixel.\nTap MIN / MAX / CTR / SPOT under the image to hide a marker.\nRed ring = MAX, green ring = MIN, blue cross = CTR (centre).</string>
     <string name="calib_outside">Focus %1$s is outside the saved distances</string>
     <string name="align">Align</string>
     <string name="calib_outside_align">Focus %1$s is outside the saved distances — align on the centre object, then Save…</string>
@@ -184,8 +187,19 @@
     <string name="frame_n">frame %1$d / %2$d</string>
     <string name="prev">◀ prev</string>
     <string name="next">next ▶</string>
-    <string name="help_playback">Tap the image to read a temperature, drag a box for its mean, long-press to clear.\nColour range follows each frame; denoise and upscaling as in the live view. The numbers are absolute temperatures as captured.</string>
+    <string name="help_playback">Tap the image for a point, or drag for a box or a line (the chips at the top right choose); long-press one to remove it, up to 6 at once.\nColour range follows each frame; denoise and upscaling as in the live view. The numbers are absolute temperatures as captured.</string>
     <string name="st_disconnected">disconnected</string>
+    <string name="st_paused_background">paused while in the background</string>
+    <string name="accel">Accel</string>
+    <string name="accel_manual">Manual</string>
+    <string name="sr_device_title">Thermal SR runs on</string>
+    <string name="sr_device_auto">Auto</string>
+    <string name="sr_device_auto_hint">the NPU if it passes its check and is faster, else the GPU, else the CPU</string>
+    <string name="sr_device_npu_hint">the AI chip, usually the fastest</string>
+    <string name="sr_device_gpu_hint">the graphics chip</string>
+    <string name="sr_device_cpu_hint">the slowest: for comparing</string>
+    <string name="sr_device_missing">not on this phone</string>
+    <string name="n_sr_npu_unused">The NPU can\'t run Thermal SR here: it runs on the %1$s</string>
     <string name="st_uvc_needs_camera">UVC camera %1$s: Android needs the Camera permission before it allows USB access — tap Allow</string>
     <string name="st_uvc_camera_denied">Camera permission denied — a UVC camera (Tiny2C) cannot connect without it; turn it on in the app\'s system settings</string>
     <string name="st_usb_denied">USB access to %1$s denied — replug the camera to be asked again</string>
@@ -248,6 +262,7 @@
     <string name="n_ncnn_loaded">ncnn model loaded (%1$s)</string>
     <string name="n_no_ncnn">No ncnn model in %1$s/ — using Anime4K</string>
     <string name="n_ncnn_failed">ncnn failed, using Anime4K: %1$s</string>
+    <string name="n_snapdragon_apk">This Snapdragon\'s NPU can speed up Thermal SR: install the Snapdragon APK (…-snapdragon.apk on GitHub Releases) over this one.</string>
     <string name="n_sr_too_slow">Thermal SR too slow on this camera (%1$.0f ms/frame, ~%2$.0f fps) — switched to Anime4K. Pick Thermal SR again to keep it.</string>
     <string name="n_sr_tier_down">Thermal SR too slow on this camera (%1$.0f ms/frame, ~%2$.0f fps) — switched to the %3$s model. Pick a size again to keep it.</string>
     <string name="n_anime4k_failed">Anime4K GPU failed, using bicubic: %1$s</string>

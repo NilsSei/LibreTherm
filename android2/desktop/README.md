@@ -70,9 +70,12 @@ through its factory SDK run in an ARM64 emulator (`native/magbridge/`,
   (sr_train/PLAN_V7.md): sharper, about 2.4 times v6's work. **Auto** (model and
   device) times this computer once and remembers it: each model on a discrete GPU, or — with
   only an integrated one — on it and the CPU, keeping the faster; the CPU's thread count is
-  timed too (a 4-core / 8-thread i5-8250U: 2 threads beat 7). The model is the sharpest that
-  runs within 75 % of the source's frame time (that laptop with a 15 fps MAG160: v6 lite on its
-  UHD 620, 42 ms). Without SR, or if it fails, the picture is smoothed ×4 instead and the panel
+  timed too (a 4-core / 8-thread i5-8250U: 2 threads beat 7). That idle timing is checked
+  again on live frames: there an integrated GPU shares the chip's power with the busy CPU and
+  can fall well behind it (that laptop's UHD 620, v6 lite: 42 ms timed, 107–113 ms live, the CPU
+  65–76), so when a model runs 30 % past its timing the other device gets a turn and the faster
+  one live is kept and remembered. The model is the sharpest that runs within 75 % of the
+  source's frame time (that laptop with a 15 fps MAG160: v6 lite, on its CPU). Without SR, or if it fails, the picture is smoothed ×4 instead and the panel
   says why.
 - **Frame interpolation ×2**: the phone's (`app/src/main/cpp/frame_interp.cpp`, in the SR
   library) on its own thread, so the next frame's SR runs meanwhile: an in-between picture of
@@ -150,6 +153,16 @@ versions must match); the jars are the same, with Skiko's Windows natives. Check
 (snapshot and window); a real Windows PC is the test that counts.
 
 `tools/make_test_mgt.py out.mgt [seconds]` (numpy) writes a synthetic recording to try it with.
+
+## Tests
+
+- `./gradlew test` (no camera, no native build): the shared pipeline — temporal denoise (still
+  noise, ghosting on a pan), flat field, °C/°F, image ops, fusion calibration — the `.mgt` format
+  phone ↔ desktop, and the HIK 4117 FRMI parser on synthetic frames. `PipelineGoldenTest` pins
+  the display stages' exact output: a refactor must keep its hashes; a deliberate change updates
+  them, with the reason in the commit.
+- `sh native/tests/run.sh` (host g++): the SR range guard of `app/src/main/cpp/sr_core.h` —
+  no output pixel beyond its 3×3 neighbourhood's range in the real frame.
 
 ## Third-party
 

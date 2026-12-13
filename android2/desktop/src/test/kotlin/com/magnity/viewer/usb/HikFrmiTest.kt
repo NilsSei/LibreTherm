@@ -1,0 +1,83 @@
+package com.magnity.viewer.usb
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Hik4117Source.frmiTemps on synthetic FRMI frames (HCUsbSDK.h layout, as the 4117 sends it). */
+class HikFrmiTest {
+    private val pw = Hik4117Source.W     // 120
+    private val ph = Hik4117Source.H     // 160
+
+    /** A USB_THERMAL_STREAM_TEMP_S frame at [pad]: head 132, then the matrix (+4 lead bytes
+     *  when [lead], as on hardware). */
+    private fun frame(w: Int, h: Int, mode: Int, scale: Int, off: Int, values: FloatArray,
+                      pad: Int = 7, lead: Boolean = true): ByteArray {
+        val bytes = w * h * (if (mode == 1) 2 else 4)
+        val head = 132
+        val b = ByteBuffer.allocate(pad + head + (if (lead) 4 else 0) + bytes).order(ByteOrder.LITTLE_ENDIAN)
+        b.position(pad); b.put(byteArrayOf(0x46, 0x52, 0x4D, 0x49))
+        b.putInt(pad + 4, head); b.putInt(pad + 8, 6); b.putInt(pad + 12, if (lead) bytes + 4 else bytes)
+        val rt = pad + 16
+        b.putInt(rt + 28, w); b.putInt(rt + 32, h); b.putInt(rt + 36, bytes)
+        b.putInt(rt + 48, mode); b.putInt(rt + 52, scale); b.putInt(rt + 56, off)
+        var d = pad + head + if (lead) 4 else 0
+        for (v in values) if (mode == 1) { b.putShort(d, v.toInt().toShort()); d += 2 } else { b.putFloat(d, v); d += 4 }
+        return b.array()
+    }
+
+    private fun parse(b: ByteArray, k: Int = 7) = Hik4117Source.frmiTemps(b, b.size, k)
+
+    @Test
+    fun floatMatrix() {
+        val v = FloatArray(pw * ph) { 18f + it * 1e-4f }
+        val m = assertNotNull(parse(frame(pw, ph, 0, 1, 0, v)))
+        for (i in v.indices step 997) assertEquals(Math.round(v[i] * 1000), m[i])
+    }
+
+    @Test
+    fun noLeadBytes() {
+        val v = FloatArray(pw * ph) { 25f + (it % 7) }
+        val m = assertNotNull(parse(frame(pw, ph, 0, 1, 0, v, lead = false)))
+        assertEquals(25000, m[0]); assertEquals(26000, m[1])
+    }
+
+    @Test
+    fun u16Kelvin() {
+        // mode 1: u16 / scale + offset, read as kelvin when it averages above 150
+        val v = FloatArray(pw * ph) { 3000f }                      // 300.0 K = 26.85 °C
+        val m = assertNotNull(parse(frame(pw, ph, 1, 10, 0, v)))
+        assertTrue(kotlin.math.abs(m[123] - 26850) <= 2, "read ${m[123]} m°C")
+    }
+
+    @Test
+    fun landscapeIsTurnedClockwise() {
+        // 160×120 from the camera: landscape (lx, ly) lands at portrait (119 − ly, lx)
+        val v = FloatArray(160 * 120) { 20f }
+        v[7 * 160 + 5] = 60f
+        val m = assertNotNull(parse(frame(160, 120, 0, 1, 0, v)))
+        assertEquals(60000, m[5 * pw + (119 - 7)])
+        assertEquals(1, m.count { it == 60000 })
+    }
+
+    @Test
+    fun zeroPixelsAreFilled() {
+        // newer firmware: a few pixels arrive as exactly 0 — MIN pinned at 0.0 °C
+        val v = FloatArray(pw * ph) { 22f }
+        v[0] = 0f; v[500] = 0f; v[501] = 0f
+        val m = assertNotNull(parse(frame(pw, ph, 0, 1, 0, v)))
+        assertEquals(22000, m.min())
+    }
+
+    @Test
+    fun notATemperatureFrame() {
+        assertNull(parse(frame(100, 80, 0, 1, 0, FloatArray(100 * 80) { 20f })))           // wrong size
+        assertNull(parse(frame(pw, ph, 0, 1, 0, FloatArray(pw * ph) { Float.NaN })))       // not °C-like
+        val ok = frame(pw, ph, 0, 1, 0, FloatArray(pw * ph) { 20f })
+        assertNull(Hik4117Source.frmiTemps(ok, ok.size - 10, 7))                         // cut short
+    }
+}

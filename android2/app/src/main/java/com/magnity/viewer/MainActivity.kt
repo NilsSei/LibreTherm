@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,11 @@ import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import com.magnity.viewer.ui.connect
+import com.magnity.viewer.ui.disconnect
+import com.magnity.viewer.ui.focusStep
+import com.magnity.viewer.ui.reportUsb
 import com.magnity.viewer.ui.ViewerScreen
 import com.magnity.viewer.ui.ViewerViewModel
 import com.magnity.viewer.usb.ThermalSources
@@ -69,9 +75,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED == i.action) {
+                    // only on screen: in the background this left a permission dialog behind
+                    // the app; a camera plugged in meanwhile is asked for on return (onStart)
                     i.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
                         ?.takeIf { ThermalSources.isCandidate(it) }
-                        ?.let { requestPermission(usb, it) }
+                        ?.let {
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) requestPermission(usb, it)
+                            else attachedInBackground = it
+                        }
                 } else if (UsbManager.ACTION_USB_DEVICE_DETACHED == i.action) {
                     i.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)?.let {
                         if (ThermalSources.isCandidate(it)) vm.disconnect()
@@ -97,6 +108,13 @@ class MainActivity : ComponentActivity() {
 
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { ViewerScreen() } }
 
+        // the UI's frame timing for the debug overlay (PerfStats), on a thread of its own
+        vm.perf.refreshHz = (if (Build.VERSION.SDK_INT >= 30) display?.refreshRate
+                             else @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate) ?: 60f
+        val perfThread = android.os.HandlerThread("perf").apply { start() }
+        window.addOnFrameMetricsAvailableListener({ _, m, _ -> vm.perf.onUiFrame(m) },
+                                                  android.os.Handler(perfThread.looper))
+
         // launch-by-intent (device_filter auto start) or manual open of an attached cam
         val target = device?.takeIf { ThermalSources.isCandidate(it) }
             ?: usb.deviceList.values.firstOrNull { ThermalSources.isKnown(it) }
@@ -112,7 +130,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        vm.onAppVisible(true)
+        vm.onAppVisible(true)       // opens a camera it has permission for
+        attachedInBackground?.let { dev ->
+            attachedInBackground = null
+            val usb = getSystemService(Context.USB_SERVICE) as UsbManager
+            if (!vm.connected && dev in usb.deviceList.values) requestPermission(usb, dev)
+        }
     }
 
     override fun onStop() {
@@ -133,6 +156,9 @@ class MainActivity : ComponentActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+
+    /** A camera plugged in while the app was in the background: asked for on return. */
+    private var attachedInBackground: UsbDevice? = null
 
     private fun requestPermission(usb: UsbManager, device: UsbDevice) {
         if (Tiny2cSource.isUvc(device) && checkSelfPermission(Manifest.permission.CAMERA) !=

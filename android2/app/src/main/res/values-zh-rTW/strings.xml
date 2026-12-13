@@ -147,7 +147,10 @@
     <string name="copy_report">複製報告</string>
     <string name="n_report_copied">已複製報告</string>
     <string name="disconnect">中斷連線</string>
-    <string name="help_live">點畫面放置 SPOT，拖曳框選 ROI（區域平均），長按清除。\n點畫面下方的 MIN / MAX / CTR / SPOT 可隱藏標記。\n紅圈 = MAX，綠圈 = MIN，藍十字 = CTR（中心點）。</string>
+    <string name="measure_box">框</string>
+    <string name="measure_line">線</string>
+    <string name="measure_clear">清除</string>
+    <string name="help_live">點畫面下方的 SPOT 後，點畫面放置測溫點，拖曳畫出方框或線段（右上角的按鈕切換）；長按一個可刪除。最多同時 6 個：點顯示溫度，框顯示平均，框與線另外標出各自的最高（紅點）與最低（綠點）。\n點畫面下方的 MIN / MAX / CTR / SPOT 可隱藏標記。\n紅圈 = MAX，綠圈 = MIN，藍十字 = CTR（中心點）。</string>
     <string name="calib_outside">對焦 %1$s 超出已存的距離</string>
     <string name="align">對齊</string>
     <string name="calib_outside_align">對焦 %1$s 超出已存的距離 —— 對準中央物體後按「儲存…」</string>
@@ -183,8 +186,19 @@
     <string name="frame_n">第 %1$d / %2$d 幀</string>
     <string name="prev">◀ 上一幀</string>
     <string name="next">下一幀 ▶</string>
-    <string name="help_playback">點畫面讀取溫度，拖曳框選讀取區域平均，長按清除。\n色階範圍依每幀調整；降噪與超分同即時畫面。數值是拍攝當下的絕對溫度。</string>
+    <string name="help_playback">點畫面放置測溫點，拖曳畫出方框或線段（右上角的按鈕切換）；長按一個可刪除，最多同時 6 個。\n色階範圍依每幀調整；降噪與超分同即時畫面。數值是拍攝當下的絕對溫度。</string>
     <string name="st_disconnected">未連線</string>
+    <string name="st_paused_background">背景中暫停</string>
+    <string name="accel">加速</string>
+    <string name="accel_manual">手動</string>
+    <string name="sr_device_title">超分運算使用</string>
+    <string name="sr_device_auto">自動</string>
+    <string name="sr_device_auto_hint">NPU 通過檢查且較快就用 NPU，否則 GPU，再否則 CPU</string>
+    <string name="sr_device_npu_hint">AI 晶片，通常最快</string>
+    <string name="sr_device_gpu_hint">顯示晶片</string>
+    <string name="sr_device_cpu_hint">最慢，比較用</string>
+    <string name="sr_device_missing">這支手機沒有</string>
+    <string name="n_sr_npu_unused">這裡的 NPU 無法執行超分，改用 %1$s</string>
     <string name="st_uvc_needs_camera">UVC 相機 %1$s：Android 規定要先允許「相機」權限才能存取 USB —— 請按允許</string>
     <string name="st_uvc_camera_denied">相機權限被拒 —— 沒有它 UVC 相機（Tiny2C）無法連線，請到系統設定的應用程式權限開啟</string>
     <string name="st_usb_denied">%1$s 的 USB 存取被拒 —— 重新插上相機會再詢問</string>
@@ -247,6 +261,7 @@
     <string name="n_ncnn_loaded">ncnn 模型已載入（%1$s）</string>
     <string name="n_no_ncnn">%1$s/ 裡沒有 ncnn 模型 —— 改用 Anime4K</string>
     <string name="n_ncnn_failed">ncnn 失敗，改用 Anime4K：%1$s</string>
+    <string name="n_snapdragon_apk">這支驍龍手機的 NPU 可以加速超分：到 GitHub Releases 下載驍龍版（…-snapdragon.apk）直接覆蓋安裝。</string>
     <string name="n_sr_too_slow">Thermal SR 在這台相機太慢（每幀 %1$.0f ms，約 %2$.0f fps）—— 已改用 Anime4K。再選一次 Thermal SR 就會保留。</string>
     <string name="n_sr_tier_down">Thermal SR 在這台相機太慢（每幀 %1$.0f ms，約 %2$.0f fps）—— 已改用%3$s模型。再選一次大小就會保留。</string>
     <string name="n_anime4k_failed">Anime4K GPU 失敗，改用 Bicubic：%1$s</string>

@@ -62,12 +62,12 @@ object FrameComposer {
 
     private fun align16(v: Int) = (v + 15) / 16 * 16
 
-    /** Thermal image + ROI markers + SPOT or ROI box + colour bar with range and readouts.
-     *  [roiC]: the SPOT pixel's or the box's mean °C. */
+    /** Thermal image + MAX / MIN markers + the user's points, boxes and lines (labelled as
+     *  on screen) + colour bar with range and readouts. */
     fun compose(
         fr: FrameResult, lut: IntArray,
         showMax: Boolean, showMin: Boolean,
-        spot: Pair<Int, Int>?, box: android.graphics.Rect?, roiC: Float?,
+        measures: List<com.magnity.viewer.pipeline.Measure>,
         centerC: Float? = null,
     ): Bitmap {
         // paints are per call: screenshot (IO) and video (processing loop) can overlap
@@ -90,8 +90,8 @@ object FrameComposer {
         val r = fr.inset
         fun px(gx: Int) = ((r?.left ?: 0f) + (gx + 0.5f) / fr.w * (r?.width() ?: 1f)) * iw
         fun py(gy: Int) = ((r?.top ?: 0f) + (gy + 0.5f) / fr.h * (r?.height() ?: 1f)) * ih
-        fun label(x: Float, y: Float, color: Int, v: Float) {
-            val label = com.magnity.viewer.pipeline.TempUnit.fmt(v)
+        fun label(x: Float, y: Float, color: Int, v: Float, tag: String? = null) {
+            val label = (tag?.let { "$it " } ?: "") + com.magnity.viewer.pipeline.TempUnit.fmt(v)
             val tw = text.measureText(label)
             val tx = (x + 14f).coerceAtMost(iw - tw - 2f)
             val ty = (y - 12f).coerceAtLeast(24f)
@@ -106,21 +106,49 @@ object FrameComposer {
         }
         if (showMax && !fr.videoOnly) marker(fr.maxPos, Color.rgb(0xF8, 0x51, 0x49), fr.tempMax)
         if (showMin && !fr.videoOnly) marker(fr.minPos, Color.rgb(0x3F, 0xB9, 0x50), fr.tempMin)
-        spot?.let { (sx, sy) ->
-            val x = px(sx); val y = py(sy)
-            ring.color = Color.WHITE
-            c.drawLine(x - 14f, y, x + 14f, y, ring)
-            c.drawLine(x, y - 14f, x, y + 14f, ring)
-            if (!fr.videoOnly) roiC?.let { label(x, y, Color.WHITE, it) }
+        // the user's measurements: a box's / line's own max and min marked inside it
+        val tags = com.magnity.viewer.pipeline.Measure.labels(measures)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun extreme(pos: Int, color: Int, v: Float) {
+            val x = px(pos % fr.w); val y = py(pos / fr.w)
+            dot.color = color
+            c.drawCircle(x, y, 5f, dot)
+            label(x, y, color, v)
         }
-        box?.let { b ->
-            // cell edges: px() is a cell centre, so step back half a cell
-            val hw = (r?.width() ?: 1f) * iw / fr.w / 2f; val hh = (r?.height() ?: 1f) * ih / fr.h / 2f
-            val rl = px(b.left) - hw; val rt = py(b.top) - hh
-            val rr = px(b.right - 1) + hw; val rb = py(b.bottom - 1) + hh
+        measures.forEachIndexed { k, m ->
+            val rd = if (fr.videoOnly) null else m.read(fr.temps, fr.w, fr.h)
             ring.color = Color.WHITE
-            c.drawRect(rl, rt, rr, rb, ring)
-            if (!fr.videoOnly) roiC?.let { label(rr - 14f, rt, Color.WHITE, it) }
+            when (m) {
+                is com.magnity.viewer.pipeline.Measure.Point -> {
+                    val x = px(m.x); val y = py(m.y)
+                    c.drawLine(x - 14f, y, x + 14f, y, ring)
+                    c.drawLine(x, y - 14f, x, y + 14f, ring)
+                    rd?.let { label(x, y, Color.WHITE, m.main(it), tags[k]) }
+                }
+                is com.magnity.viewer.pipeline.Measure.Box -> {
+                    // cell edges: px() is a cell centre, so step back half a cell
+                    val hw = (r?.width() ?: 1f) * iw / fr.w / 2f; val hh = (r?.height() ?: 1f) * ih / fr.h / 2f
+                    val rl = px(m.left) - hw; val rt = py(m.top) - hh
+                    val rr = px(m.right - 1) + hw; val rb = py(m.bottom - 1) + hh
+                    c.drawRect(rl, rt, rr, rb, ring)
+                    rd?.let {
+                        extreme(it.maxPos, Color.rgb(0xF8, 0x51, 0x49), it.max)
+                        extreme(it.minPos, Color.rgb(0x3F, 0xB9, 0x50), it.min)
+                        label(rr - 14f, rt, Color.WHITE, m.main(it), tags[k])
+                    }
+                }
+                is com.magnity.viewer.pipeline.Measure.Line -> {
+                    c.drawLine(px(m.x0), py(m.y0), px(m.x1), py(m.y1), ring)
+                    rd?.let {
+                        // the line's maximum carries its tag
+                        val x = px(it.maxPos % fr.w); val y = py(it.maxPos / fr.w)
+                        dot.color = Color.rgb(0xF8, 0x51, 0x49)
+                        c.drawCircle(x, y, 5f, dot)
+                        label(x, y, Color.rgb(0xF8, 0x51, 0x49), it.max, tags[k])
+                        extreme(it.minPos, Color.rgb(0x3F, 0xB9, 0x50), it.min)
+                    }
+                }
+            }
         }
         // CTR: gapped crosshair on the grid's geometric centre
         centerC?.let { v ->
@@ -149,7 +177,6 @@ object FrameComposer {
         c.drawText(hi, ow - 8f - text.measureText(hi), y2, text)
         val tu = com.magnity.viewer.pipeline.TempUnit
         val mid = "MAX ${tu.num(fr.tempMax)}  MIN ${tu.num(fr.tempMin)}" +
-            (roiC?.let { (if (box != null) "  ROI " else "  SPOT ") + tu.num(it) } ?: "") +
             "  ε%.2f".format(fr.emissivity)
         c.drawText(mid, (ow - text.measureText(mid)) / 2f, y2, text)
         return out

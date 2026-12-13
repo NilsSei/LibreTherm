@@ -60,7 +60,7 @@ SDK, and grew from there to other modules.
 | 📱 **Works on Android 15+** | Runs where the factory MAG-Cx / MAG-Mx apps no longer do. |
 | 🌡️ **Real absolute temperature** | Straight from the factory SDK — fully corrected, no manual calibration. |
 | 📷 **Several modules, one app** | Magnity MAG160 / MAG-Mx, InfiRay **Tiny2C**, **Tiny1C** / **Tiny1B**, Guide **MobIR 2S** (256×192) and Hikvision **TB-4117** — plug one in and LibreTherm recognises it. |
-| 🎯 **MIN / MAX / CTR / SPOT / ROI markers** | Find the hottest and coldest point instantly, read the centre crosshair, switch SPOT on and tap for a spot or drag a box for its mean, plus a live colour bar and a smoothly tracking auto range. |
+| 🎯 **MIN / MAX / CTR markers, points, boxes and lines** | Find the hottest and coldest point instantly and read the centre crosshair; switch SPOT on to place up to 6 measurements at once — tap for a point, drag for a box or a line — each labelled on the picture (a box with its mean, boxes and lines with their own hottest and coldest pixel), in photos and recordings too; plus a live colour bar and a smoothly tracking auto range. |
 | 🤏 **Smooth zoom** | Pinch the thermal picture to zoom in on any spot, up to 8×, and drag to look around (one finger while SPOT is off); a see-through 1× button glides back; the zoom shows while pinching, and wide-search fusion pinches too — display only, readouts and recordings keep the whole frame. |
 | ⭕ **Flat field for bigger lenses** | A bigger or add-on lens leaves a colder ring at the edge: calibrate once on something uniform and it is taken off every frame — per camera (and gain), on the phone and the desktop, nothing written to the camera. |
 | 🔍 **Detail enhancement (DDE)** | Optional commercial-camera look: local contrast and edges brought out, flat areas quieter — display only, readouts untouched. |
@@ -82,10 +82,17 @@ SDK, and grew from there to other modules.
 
 ## 🚀 Get started
 
+> [!IMPORTANT]
+> **Two APKs since 2.17.11: pick one.**
+> - **`LibreTherm-<version>-arm64.apk`** (about 110 MB): for most phones. **Not sure? Take this one.**
+> - **`LibreTherm-<version>-arm64-snapdragon.apk`** (about 270 MB): only for **Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite, 8 Gen 5 and 8 Elite Gen 5** phones. It adds their NPU for Thermal SR and AI align; on any other phone it is 160 MB of nothing.
+>
+> Both work with every camera and install over each other, keeping settings and calibration. If the general APK runs on one of those Snapdragons, it tells you once.
+
 1. **Download the APK** from [Releases](https://github.com/delphicchen/LibreTherm/releases) (arm64, Android 10+ from 2.8; 2.7 needs Android 13+), or build it yourself:
    ```sh
    cd android2
-   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleDebug
+   JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleRelease   # → app/build/outputs/apk/release/
    ```
 2. Connect the camera to your phone with a **USB-C OTG adapter**.
 3. Open the app, accept the USB permission — you're streaming.
@@ -110,13 +117,13 @@ the phone's temperature recordings and shows thermal cameras live.
 | 🌐 **Layout** | The common controls in a toolbar; the side panel's four pages (Display / Measure / Quality / Settings) fold away; the picture follows the window (kept in proportion or stretched); English, 繁體中文, 简体中文 or the system's language. |
 | 🔄 **Rotate, mirror, AUTO γ** | Turn the picture 90° / 180° / 270° or mirror it, remembered for recordings and per camera; recordings are saved turned as shown (as the phone does). AUTO γ makes γ follow the scene. |
 
-**Download** from [desktop-v0.3.6](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.6) — nothing to install, Java included:
+**Download** from [desktop-v0.3.7](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.7) — nothing to install, Java included:
 
-- **Windows 10 / 11 (x64)**: `LibreTherm-desktop-0.3.6-windows-x64.exe` — one file, double-click
+- **Windows 10 / 11 (x64)**: `LibreTherm-desktop-0.3.7-windows-x64.exe` — one file, double-click
   it. The first start unpacks it (about 85 MB, a few seconds) to `%LOCALAPPDATA%\LibreTherm`;
   later starts are quick. It is not code-signed yet, so SmartScreen may ask: **More info → Run
   anyway**. A portable `.zip` (a folder with `LibreTherm.exe`) is there too.
-- **Linux (x64)**: `LibreTherm-desktop-0.3.6-linux-amd64.deb` (Debian 12+ / Ubuntu 22.04+: `sudo apt install ./LibreTherm-desktop-0.3.6-linux-amd64.deb`, then LibreTherm is in the Graphics menu), or untar `LibreTherm-desktop-0.3.6-linux-x64.tar.gz` and run `LibreTherm/bin/LibreTherm`.
+- **Linux (x64)**: `LibreTherm-desktop-0.3.7-linux-amd64.deb` (Debian 12+ / Ubuntu 22.04+: `sudo apt install ./LibreTherm-desktop-0.3.7-linux-amd64.deb`, then LibreTherm is in the Graphics menu), or untar `LibreTherm-desktop-0.3.7-linux-x64.tar.gz` and run `LibreTherm/bin/LibreTherm`.
 
 **Next**: tests on real units (Tiny, HIK, Windows), visible-light fusion; Guide MobIR is not
 planned on the PC. Details and building:
@@ -133,6 +140,8 @@ planned on the PC. Details and building:
   python3 viewer.py
   ```
 - **🧠 Train your own thermal SR model** — a Colab pipeline in [`sr_train/`](sr_train/README.md).
+- **🧪 Tests** — the shared image pipeline, the `.mgt` format and the HIK stream parser:
+  `./gradlew test` in `android2/desktop/`; the SR range guard (C++): `sh native/tests/run.sh` there.
 - **🔬 Reverse-engineering notes** — the full USB protocol in [`PROTOCOL.md`](PROTOCOL.md) and
   the SDK / calibration write-up in
   [`android2/REVERSE_ENGINEERING.md`](android2/REVERSE_ENGINEERING.md).
@@ -142,6 +151,16 @@ planned on the PC. Details and building:
 
 Full notes and the APK for each version are in
 [Releases](https://github.com/delphicchen/LibreTherm/releases).
+
+### Desktop 0.3.7 — 2026-12-14 (preview)
+- **AUTO picks the faster processor on the live picture**: Thermal SR's processor was chosen
+  from one timing at start, which an integrated GPU can win and then lose to the CPU on the live
+  view (an Intel UHD 620 laptop: 42 ms timed, 107–113 ms live, the CPU 65–76 ms). AUTO now
+  checks the live time as well and moves to the other one when it is faster: on that laptop a
+  frame with SR went from 136 to 54–61 ms (about 7 → 16 fps), enough for a MAG160's 15 fps.
+  Discrete GPUs are left as they are.
+- **Faster frame interpolation**: as on Android 2.17.11 — 4 pixels at a time with SSE, the same
+  picture bit for bit; on one core a 480×640 frame takes 4.5 ms instead of 9.7.
 
 ### Desktop 0.3.6 — 2026-12-13 (preview)
 - **°C or °F**: Settings → Temperature unit switches every reading, label, colour bar, chart,
@@ -205,6 +224,46 @@ Full notes and the APK for each version are in
 ### Desktop 0.1.0 — 2026-12-11 (preview)
 - First **LibreTherm Desktop** for Windows and Linux: plays `.mgt` recordings and shows / records
   Tiny1C / Tiny1B / Tiny2C live — see [Desktop app](#️-desktop-app-windows--linux--preview).
+
+### 2.17.11 — 2026-12-14
+- **Two APKs**: a general one (about 110 MB) and one for Snapdragon 8 Gen 2 and newer with
+  their NPU (about 270 MB) — see Get started.
+- **Several points, boxes and lines at once** (issue #5). With SPOT on, tap for a point or drag
+  for a box or a line, up to 6; each is labelled on the picture (P1, B1, L1), boxes and lines
+  with their own max / min spots, and the labels go into snapshots, recordings and playback.
+- **No more jumping back to the front.** With a MAG160 plugged in, leaving the app could bring
+  it back by itself seconds later: the phone freezes background apps to save power, a MAG160
+  whose stream nobody reads then drops off USB and comes back, and Android treats that as a
+  camera being plugged in. The MAG160 now stops streaming when the app goes to the background
+  and starts again as soon as you return (the picture is back in about a second); in the
+  background the app no longer asks for USB permission either (that left a permission dialog
+  behind it). A recording still goes on in the background, as before, until the phone freezes
+  the app.
+- **Faster.** Releases are built in release mode now, not debug mode: on a Xiaomi 14T Pro with
+  a MAG160 the UI thread does 30 % less work, the per-frame pre-processing takes 1 ms instead
+  of 4 and the whole app uses 12 % less CPU. Same signing key: it installs over 2.17.10 as usual.
+- **Which processor makes the picture.** A tag at the right end of the button row, under the
+  fps, reads *Accel NPU*, *GPU* or *CPU*:
+  Thermal SR's backend, Anime4K, AI colouring or the plain path. FFC is only as wide as its
+  label now. This replaces the "SR NPU" readout under the fps (2.17.2), which never showed
+  because of a bug.
+- **Pick where Thermal SR runs.** Tap the processor tag for a menu: *Auto*, as before (the NPU
+  when it passes its check and is faster, else the GPU, else the CPU), or the NPU, the GPU or
+  the CPU by hand — to compare them, or to get round a phone whose NPU or GPU driver
+  misbehaves. What the phone lacks is greyed out, and the tag reads *Manual* while one is
+  picked by hand; picking one turns Thermal SR on if another upscaler was in use. The NPU
+  picked by hand runs even where it is not the faster one, as long as it draws the same;
+  where it can't run, a message says what runs instead.
+- **Faster frame interpolation.** The in-between frame is built 4 pixels at a time with the
+  vector unit (NEON on a phone, SSE on a PC) wherever their source pixels lie side by side —
+  about 90 % of a frame in tests — and comes out the same, bit for bit. A frame's warp takes
+  5.6 ms instead of 9.3 on a Xiaomi 14T Pro (4.5 instead of 9.7 on one PC core).
+- **The side menu no longer redraws on every frame shown.** Two of its readouts looked at the
+  newest frame, so the whole menu, closed or not, was rebuilt 30 times a second. On the
+  14T Pro with a MAG160, UI frames that miss their deadline dropped from 12 % to 3 %, and
+  the app's CPU use from 1.18 to 1.00 cores (with the faster interpolation).
+- Thermal SR that can't keep up swaps v7 for v6 first, then steps down one size at a time.
+- The Debug overlay shows the UI's frame times and memory clean-ups.
 
 ### 2.17.10 — 2026-12-13
 - **v7 Thermal SR on every phone.** The sharper v7 model, until now only on phones whose NPU
@@ -494,7 +553,7 @@ Full notes and the APK for each version are in
 - **Thermal SR model size: Full / Medium / Lite** in the menu — Medium and Lite are built in
   and do a little over half / about a quarter of the network work per frame: a cooler phone
   and longer battery for a slightly softer picture. When Thermal SR cannot keep up, the app
-  steps down one size at a time, then to Anime4K. **Load SR model (.zip)** files a model under
+  swaps v7 for v6 first (2.17.11), then steps down one size at a time, then to Anime4K. **Load SR model (.zip)** files a model under
   its size by itself.
 - **Minimum span (auto range)**, 1.0 °C by default, adjustable 0.2–3 °C in the menu with an
   explanation: a nearly uniform scene no longer stretches sensor noise into blotches and false

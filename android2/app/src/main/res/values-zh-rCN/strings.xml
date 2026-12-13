@@ -149,7 +149,10 @@
     <string name="copy_report">复制报告</string>
     <string name="n_report_copied">已复制报告</string>
     <string name="disconnect">断开连接</string>
-    <string name="help_live">点画面放置 SPOT，拖动框选 ROI（区域平均），长按清除。\n点画面下方的 MIN / MAX / CTR / SPOT 可隐藏标记。\n红圈 = MAX，绿圈 = MIN，蓝十字 = CTR（中心点）。</string>
+    <string name="measure_box">框</string>
+    <string name="measure_line">线</string>
+    <string name="measure_clear">清除</string>
+    <string name="help_live">点画面下方的 SPOT 后，点画面放置测温点，拖动画出方框或线段（右上角的按钮切换）；长按一个可删除。最多同时 6 个：点显示温度，框显示平均，框与线另外标出各自的最高（红点）与最低（绿点）。\n点画面下方的 MIN / MAX / CTR / SPOT 可隐藏标记。\n红圈 = MAX，绿圈 = MIN，蓝十字 = CTR（中心点）。</string>
     <string name="calib_outside">对焦 %1$s 超出已存的距离</string>
     <string name="align">对齐</string>
     <string name="calib_outside_align">对焦 %1$s 超出已存的距离 —— 对准中央物体后按“保存…”</string>
@@ -185,8 +188,19 @@
     <string name="frame_n">第 %1$d / %2$d 帧</string>
     <string name="prev">◀ 上一帧</string>
     <string name="next">下一帧 ▶</string>
-    <string name="help_playback">点画面读取温度，拖动框选读取区域平均，长按清除。\n色阶范围依每帧调整；降噪与超分同实时画面。数值是拍摄当时的绝对温度。</string>
+    <string name="help_playback">点画面放置测温点，拖动画出方框或线段（右上角的按钮切换）；长按一个可删除，最多同时 6 个。\n色阶范围依每帧调整；降噪与超分同实时画面。数值是拍摄当时的绝对温度。</string>
     <string name="st_disconnected">未连接</string>
+    <string name="st_paused_background">后台暂停</string>
+    <string name="accel">加速</string>
+    <string name="accel_manual">手动</string>
+    <string name="sr_device_title">超分运算使用</string>
+    <string name="sr_device_auto">自动</string>
+    <string name="sr_device_auto_hint">NPU 通过检查且更快就用 NPU，否则 GPU，再否则 CPU</string>
+    <string name="sr_device_npu_hint">AI 芯片，通常最快</string>
+    <string name="sr_device_gpu_hint">图形芯片</string>
+    <string name="sr_device_cpu_hint">最慢，对比用</string>
+    <string name="sr_device_missing">这台手机没有</string>
+    <string name="n_sr_npu_unused">这里的 NPU 无法运行超分，改用 %1$s</string>
     <string name="st_uvc_needs_camera">UVC 相机 %1$s：Android 规定要先允许“相机”权限才能访问 USB —— 请点允许</string>
     <string name="st_uvc_camera_denied">相机权限被拒 —— 没有它 UVC 相机（Tiny2C）无法连接，请到系统设置的应用权限中开启</string>
     <string name="st_usb_denied">%1$s 的 USB 访问被拒 —— 重新插上相机会再询问</string>
@@ -249,6 +263,7 @@
     <string name="n_ncnn_loaded">ncnn 模型已加载（%1$s）</string>
     <string name="n_no_ncnn">%1$s/ 里没有 ncnn 模型 —— 改用通用超分</string>
     <string name="n_ncnn_failed">ncnn 失败，改用通用超分：%1$s</string>
+    <string name="n_snapdragon_apk">这台骁龙手机的 NPU 可以加速超分：到 GitHub Releases 下载骁龙版（…-snapdragon.apk）直接覆盖安装。</string>
     <string name="n_sr_too_slow">热成像超分在这台相机上太慢（每帧 %1$.0f ms，约 %2$.0f fps）—— 已改用通用超分。再选一次热成像超分就会保留。</string>
     <string name="n_sr_tier_down">热成像超分在这台相机上太慢（每帧 %1$.0f ms，约 %2$.0f fps）—— 已改用%3$s模型。再选一次大小就会保留。</string>
     <string name="n_anime4k_failed">通用超分（GPU）失败，改用双三次插值：%1$s</string>

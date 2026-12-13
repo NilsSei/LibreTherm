@@ -98,6 +98,21 @@ class Renderer {
     private var srLast = -2
     private var srFrom: Any? = null
 
+    /** AUTO device, checked on live frames: [ThermalSr.timedAuto] times it once, idle, but in a
+     *  live view an integrated GPU shares the chip's power with the busy CPU and can fall well
+     *  behind it (UHD 620, v6l: 42 ms timed idle, 105–123 ms live, the CPU 61). When a model's
+     *  live time runs well past its timed one, the other device gets a turn, and the faster
+     *  one live is kept — and remembered in place of the idle timing. Once per model a run. */
+    private var liveCheck: LiveCheck? = null
+    private val liveChecked = HashSet<String>()
+    private class LiveCheck(val model: String, val timedMs: Float, val first: Int) {
+        /** The other device, while it has its turn. */
+        var trial: Int? = null
+        var firstMs = 0f
+        val ms = ArrayList<Float>()
+        var skip = LIVE_WARMUP
+    }
+
     /** The orientation the filters' history was built in: another one starts them over. */
     private var orientedAs = -1
     /** AUTO γ and, for a camera, the auto range's glide — the phone's own (AutoDisplay.kt);
@@ -150,16 +165,52 @@ class Renderer {
     /** The SR session for [look]'s device, or null with the reason left in [srFailed]. */
     private fun srSession(look: Look): ThermalSr.Session? {
         val name = if (look.srModel == ThermalSr.AUTO_MODEL) autoModel() else look.srModel
-        val want = "$name/${look.srGpu}"
+        val trial = liveCheck?.takeIf { look.srGpu == ThermalSr.AUTO && it.model == name }?.trial
+        val want = "$name/${look.srGpu}/${trial ?: ""}"
         sr?.let { s -> if (srFor == want) return s; s.close(); sr = null }
         if (srFailed != null && srFailedFor == want) return null
         return runCatching {
             ThermalSr.loaded.getOrThrow()
             val model = ThermalSr.model(name).getOrThrow()
-            ThermalSr.Session(model, if (look.srGpu == ThermalSr.AUTO) ThermalSr.autoChoice(model) else look.srGpu)
+            ThermalSr.Session(model, trial ?: if (look.srGpu == ThermalSr.AUTO) ThermalSr.autoChoice(model) else look.srGpu)
         }.onSuccess { sr = it; srFor = want; srFailed = null }
          .onFailure { srFailed = it.message ?: it.javaClass.simpleName; srFailedFor = want }
          .getOrNull()
+    }
+
+    /** One SR call's time ([callMs], whole call as the frame waits for it, on a [w]×[h] field)
+     *  towards [liveCheck] — per 160×120 frame, as [ThermalSr.timedAuto] times them. */
+    private fun checkLive(look: Look, s: ThermalSr.Session, callMs: Float, w: Int, h: Int) {
+        if (look.srGpu != ThermalSr.AUTO) return
+        val name = s.model.name
+        if (name in liveChecked) return
+        var c = liveCheck
+        if (c == null || c.model != name) {
+            val t = ThermalSr.timedAuto(name)
+            // a discrete GPU beats the CPU anyway; with no GPU there is nothing to try
+            if (t == null || ThermalSr.isDiscrete(t.device) || ThermalSr.gpus.isEmpty()) { liveChecked += name; return }
+            c = LiveCheck(name, t.ms, s.gpu).also { liveCheck = it }
+        }
+        if (c.skip > 0) { c.skip--; return }
+        c.ms += callMs * (160f * 120f) / (w * h)
+        if (c.ms.size < LIVE_FRAMES) return
+        val med = c.ms.sorted()[c.ms.size / 2]
+        c.ms.clear(); c.skip = LIVE_WARMUP
+        val trial = c.trial
+        if (trial == null) {
+            if (med <= c.timedMs * LIVE_SLACK) { liveChecked += name; liveCheck = null; return }
+            c.firstMs = med
+            c.trial = if (s.gpu == ThermalSr.CPU) ThermalSr.defaultGpu() else ThermalSr.CPU
+            System.err.println("SR live: %s on %s %.0f ms (timed %.0f) — trying %s"
+                .format(name, s.device, med, c.timedMs, if (c.trial == ThermalSr.CPU) "the CPU" else "the GPU"))
+            return                              // srSession makes the trial's on the next frame
+        }
+        val keep = if (med < c.firstMs) ThermalSr.Timed(trial, med) else ThermalSr.Timed(c.first, c.firstMs)
+        System.err.println("SR live: %s on %s %.0f ms against %.0f — keeping %s"
+            .format(name, s.device, med, c.firstMs, if (keep.device == ThermalSr.CPU) "the CPU" else "the GPU"))
+        ThermalSr.setLiveTimed(name, keep)
+        liveChecked += name; liveCheck = null    // back to AUTO's pick, now the live one
+        autoPickedAt = 0f                        // and AUTO quality picks again with it
     }
 
     /** AUTO quality's model for [srBudgetMs]: picked again only when the budget moves by a
@@ -210,8 +261,10 @@ class Renderer {
             srFrom = from; srLast = idx
             val session = srSession(look)
             if (session != null) {
+                val c0 = System.nanoTime()
                 val out = runCatching { session.run(disp, srHistory, w, h, lo, hi, lut0) }
                 out.onSuccess { argb ->
+                    checkLive(look, session, (System.nanoTime() - c0) / 1e6f, w, h)
                     srHistory.addFirst(disp.copyOf())
                     while (srHistory.size > 2) srHistory.removeLast()
                     return Rendered(idx, tMs, t, w, h, argb.copyOf(), w * 4, h * 4, lo, hi, mn, mx, mnI, mxI,
@@ -256,5 +309,11 @@ class Renderer {
         const val MIN_SPAN = 1.0f
         /** Frames fed to the denoiser before a frame reached by a seek. */
         const val WARM_FRAMES = 8
+        /** [liveCheck]: frames skipped on a device before timing (shader set-up, caches), frames
+         *  timed, and how far past its idle timing the live median may run before the other
+         *  device gets a turn. */
+        const val LIVE_WARMUP = 5
+        const val LIVE_FRAMES = 15
+        const val LIVE_SLACK = 1.3f
     }
 }

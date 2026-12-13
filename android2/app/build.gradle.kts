@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.delphicchen.openthermal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 94
-        versionName = "2.17.10"
+        versionCode = 95
+        versionName = "2.17.11"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
@@ -42,18 +42,24 @@ android {
     // Snapdragon NPU (PLAN_NPU_SR.md, stage 2): Qualcomm's QAIRT libraries and the SR models
     // compiled ahead of time per SoC, made by tools/qnn_prepare.py into app/qnn/ — never
     // committed (Qualcomm AI Stack License: object code inside an application only). Without
-    // that directory the app builds as before, with no Snapdragon NPU.
-    sourceSets["main"].jniLibs.srcDir("qnn/jniLibs")
-    sourceSets["main"].assets.srcDir("qnn/assets")
+    // that directory the app builds as before, with no Snapdragon NPU. Releases come in two
+    // APKs (README: which APK; tools/build_release_apks.sh): the Snapdragon one with them, and
+    // the general one without (`-Plibretherm.snapdragon=false`), 160 MB smaller.
+    if (findProperty("libretherm.snapdragon") != "false") {
+        sourceSets["main"].jniLibs.srcDir("qnn/jniLibs")
+        sourceSets["main"].assets.srcDir("qnn/assets")
+    }
 
-    // Publishing: the APK Gradle builds is re-signed by tools/sign_release.sh with the release
-    // key (LIBRETHERM_* in ~/.gradle/gradle.properties, kept out of the repo), rotated from the
-    // debug key that signed 2.14–2.16.x so those installs update in place. An APK signed with
-    // the release key alone would not install over them.
+    // Publishing: releases are the `release` build type (tools/build_release_apks.sh), signed
+    // with the debug key that signed every release so far, so installs update in place. Not
+    // debuggable: ART runs the app's Kotlin noticeably faster (Xiaomi 14T Pro + MAG160: UI
+    // thread −30 %, pre-processing 4 → 1 ms a frame). tools/sign_release.sh, for a separate
+    // release key rotated from the debug one, stays unused for now.
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         // Side-by-side test build: own application id, so it installs next to the stable
         // app (separate settings and model dir) and is labelled "LibreTherm β".
@@ -76,6 +82,9 @@ android {
         freeCompilerArgs += "-Xskip-metadata-version-check"
     }
     buildFeatures { compose = true }
+    // lintVitalAnalyzeRelease crashes inside lint's Kotlin analysis ("Found class
+    // KaCallableMemberCall, but interface was expected") — a lint bug, not a finding
+    lint { checkReleaseBuilds = false }
     packaging {
         // the AC020 SDK ships its own libc++_shared (older NDK); ours from CMake wins
         jniLibs.pickFirsts += "**/libc++_shared.so"

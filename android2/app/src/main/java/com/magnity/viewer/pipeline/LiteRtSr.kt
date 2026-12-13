@@ -77,6 +77,15 @@ internal class LiteRtSr private constructor(
          *  which LiteRT would find next to MediaTek's in the native lib dir). */
         private const val QC_DISPATCH = "libqc_litert_dispatch.so"
 
+        /** The Snapdragons the Snapdragon APK has models for (tools/qnn_prepare.py's SOCS). */
+        private val QNN_SOCS = setOf("SM8550", "SM8650", "SM8750", "SM8845", "SM8850")
+
+        /** The general APK (no Qualcomm runtime) on a Snapdragon whose NPU the Snapdragon APK
+         *  would run Thermal SR on. */
+        fun wantsSnapdragonApk(ctx: Context): Boolean =
+            vendor == Vendor.QUALCOMM && soc in QNN_SOCS &&
+                !File(ctx.applicationInfo.nativeLibraryDir, QC_DISPATCH).isFile
+
         fun asset(w: Int, h: Int) = if (vendor == Vendor.QUALCOMM) "$DIR/qnn/thermal_sr_${w}x${h}_fp32_$soc.tflite"
                                     else "$DIR/thermal_sr_${w}x${h}_fp32.tflite"
 
@@ -91,6 +100,8 @@ internal class LiteRtSr private constructor(
         private val models = HashMap<String, LiteRtSr>()
         /** Frame shapes that failed to compile or failed [NcnnUpscaler]'s check: not again. */
         private val refused = HashMap<String, String>()
+        /** Frame shapes where the NPU draws right but is not faster than ncnn: only by hand. */
+        private val slower = HashSet<String>()
 
         /** What happened with the NPU per frame shape, for the AI speed test. */
         val verdicts = LinkedHashMap<String, String>()
@@ -149,10 +160,10 @@ internal class LiteRtSr private constructor(
 
         /** The compiled model for this frame shape, or null (no NPU, no model, refused). */
         @Synchronized
-        fun obtain(ctx: Context, w: Int, h: Int): LiteRtSr? {
+        fun obtain(ctx: Context, w: Int, h: Int, evenIfSlower: Boolean = false): LiteRtSr? {
             val key = "${w}x$h"
+            if (key in refused || (key in slower && !evenIfSlower)) return null
             models[key]?.let { return it }
-            if (key in refused) return null
             if (runCatching { ctx.assets.open(asset(w, h)).close() }.isFailure) return null
             if (!npuAvailable(ctx)) return null
             val t0 = System.nanoTime()
@@ -182,6 +193,16 @@ internal class LiteRtSr private constructor(
             models.remove(key)?.close()
             if (key in refused) return                // keep the first reason
             refused[key] = why
+            verdicts[key] = "not used — $why"
+            Log.w(TAG, "Thermal SR $key on the NPU: $why")
+        }
+
+        /** Right but not faster: not used unless picked by hand ([obtain]'s evenIfSlower). */
+        @Synchronized
+        fun slower(w: Int, h: Int, why: String) {
+            val key = "${w}x$h"
+            models.remove(key)?.close()
+            slower += key
             verdicts[key] = "not used — $why"
             Log.w(TAG, "Thermal SR $key on the NPU: $why")
         }

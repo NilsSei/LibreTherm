@@ -74,10 +74,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.magnity.viewer.R
+import com.magnity.viewer.pipeline.SrDevice
 import com.magnity.viewer.pipeline.Fusion
 import com.magnity.viewer.pipeline.FusionCalibration
 import com.magnity.viewer.pipeline.Palettes
 import com.magnity.viewer.pipeline.SrTier
+import com.magnity.viewer.pipeline.Measure
 import com.magnity.viewer.pipeline.TempUnit
 import com.magnity.viewer.usb.Gain
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +105,55 @@ internal val HAL_AF = Color(0xFF39C5CF)
 
 /** Height of the action and bottom-row buttons (Material's default is 40). */
 private val ACTION_H = 36.dp
+
+/** At the right end of the button row: which processor made the picture on screen ("Accel NPU",
+ *  "Manual GPU" while Thermal SR's processor is picked by hand); empty without a picture. Tap
+ *  for where Thermal SR runs. */
+@Composable
+private fun AccelTag(vm: ViewerViewModel, proc: String?, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Box(Modifier.fillMaxSize()
+                .then(if (proc != null) Modifier.border(1.dp, Color(0xFF30363D), RoundedCornerShape(50))
+                          .clip(RoundedCornerShape(50))
+                          .clickable { vm.findSrDevices(); open = true }
+                      else Modifier),
+            contentAlignment = Alignment.Center) {
+            val manual = vm.srDevice != SrDevice.AUTO && vm.srMode == ViewerViewModel.SrMode.THERMAL
+            val label = stringResource(if (manual) R.string.accel_manual else R.string.accel)
+            if (proc != null) Text(buildAnnotatedString {
+                withStyle(SpanStyle(color = DIM, fontSize = 11.sp)) { append(label) }
+                append(" ")
+                withStyle(SpanStyle(color = ACCENT, fontSize = 14.sp, fontWeight = FontWeight.Bold)) { append(proc) }
+                withStyle(SpanStyle(color = DIM, fontSize = 11.sp)) { append(" ▾") }
+            }, maxLines = 1, softWrap = false)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(stringResource(R.string.sr_device_title), color = DIM, fontSize = 11.sp,
+                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            SrDevice.entries.forEach { d ->
+                val present = d in vm.srDevicesPresent
+                val sub = when {
+                    !present -> R.string.sr_device_missing
+                    d == SrDevice.AUTO -> R.string.sr_device_auto_hint
+                    d == SrDevice.NPU -> R.string.sr_device_npu_hint
+                    d == SrDevice.GPU -> R.string.sr_device_gpu_hint
+                    else -> R.string.sr_device_cpu_hint
+                }
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(if (d == SrDevice.AUTO) stringResource(R.string.sr_device_auto) else d.name,
+                                 color = if (vm.srDevice == d) ACCENT else Color.Unspecified)
+                            Text(stringResource(sub), color = DIM, fontSize = 11.sp)
+                        }
+                    },
+                    enabled = present,
+                    onClick = { open = false; vm.chooseSrDevice(d) })
+            }
+        }
+    }
+}
 private val ICON_W = 52.dp
 
 @Composable
@@ -437,6 +488,10 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                         if (zoomBtn) {
                             ZoomResetButton(glide, Modifier.align(Alignment.BottomEnd).padding(8.dp))
                         }
+                        if (vm.measureOn && !pickPalette && !fr.videoOnly) {
+                            MeasureTools(vm.dragLine, { vm.dragLine = it }, { vm.clearMeasures() },
+                                         Modifier.align(Alignment.TopEnd).padding(8.dp))
+                        }
                         if (pickPalette) {
                             PaletteGrid(fr, vm.paletteName, vm.shownGamma, Modifier.fillMaxSize()) { n ->
                                 if (n != null) vm.paletteName = n
@@ -485,10 +540,10 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
             Readout("MIN", rd?.tempMin, COLD, vm.showMinRoi) { vm.showMinRoi = !vm.showMinRoi }
             Readout("MAX", rd?.tempMax, HOT, vm.showMaxRoi) { vm.showMaxRoi = !vm.showMaxRoi }
             Readout("CTR", vm.centerCelsius(rd), ACCENT, vm.showCenter) { vm.showCenter = !vm.showCenter }
-            // tap here to switch SPOT on, then tap the image: SPOT (one pixel), drag: ROI
-            // (mean of the box); tap here again: off and cleared
-            Readout(if (vm.roiBox != null) "ROI" else "SPOT", vm.roiCelsius(rd), Color.White,
-                    vm.spotOn) { vm.toggleSpot() }
+            // tap here to switch measuring on, then tap the image: a point, drag: a box or a
+            // line; tap here again: off and all cleared. Shows the newest one (its tag).
+            Readout(Measure.labels(vm.measures).lastOrNull() ?: "SPOT", vm.roiCelsius(rd), Color.White,
+                    vm.measureOn) { vm.toggleMeasure() }
             Spacer(Modifier.weight(1f))
             // stacked so four readouts still fit one row on a ~390 dp phone
             // no wrapping: a wide readout used to push ε onto a second line, the row grew
@@ -511,14 +566,8 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                     Text("%.1f fps".format(vm.fps), color = ACCENT, fontSize = fs,
                          lineHeight = lh, maxLines = 1, softWrap = false)
                 }
-                // under the fps: which processor ran Thermal SR on this frame
-                Text(buildAnnotatedString {
-                         vm.srBadge?.let { b ->
-                             withStyle(SpanStyle(color = ACCENT)) { append("SR $b") }
-                             append(" · ")
-                         }
-                         append("ε %.2f".format(vm.emissivity))
-                     }, color = DIM, fontSize = fs, lineHeight = lh, maxLines = 1, softWrap = false)
+                Text("ε %.2f".format(vm.emissivity), color = DIM, fontSize = fs, lineHeight = lh,
+                     maxLines = 1, softWrap = false)
             }
         }
 
@@ -553,16 +602,17 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                 }
             }
 
-            // actions: FFC (and AF on a camera with a focus motor) share the width; pause,
-            // snapshot and record are icons
+            // actions: FFC (and AF on a camera with a focus motor) as wide as their text; pause,
+            // snapshot and record are icons; the processor tag fills the rest, at the right end
+            // under the fps
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.doFfc() }, enabled = vm.connected && !vm.ffcBusy,
-                       modifier = Modifier.weight(1f).height(ACTION_H), contentPadding = PaddingValues(4.dp)) {
+                       modifier = Modifier.height(ACTION_H), contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Text(stringResource(R.string.ffc) + if (vm.ffcBusy) "…" else "",
                          maxLines = 1, softWrap = false) }
                 if (vm.canFocus) {
                     Button(onClick = { vm.doAutoFocus() }, enabled = vm.connected && !vm.afBusy,
-                           modifier = Modifier.weight(1f).height(ACTION_H), contentPadding = PaddingValues(4.dp)) {
+                           modifier = Modifier.height(ACTION_H), contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Text("AF" + if (vm.afBusy) "…" else "", maxLines = 1, softWrap = false) }
                 }
                 Button(onClick = { vm.paused = !vm.paused }, enabled = vm.connected,
@@ -582,6 +632,7 @@ private fun MainPane(vm: ViewerViewModel, onMenu: () -> Unit) {
                     if (vm.recording) ActionGlyph(Glyph.STOP, LocalContentColor.current, stringResource(R.string.stop))
                     else ActionGlyph(Glyph.RECORD, if (canRec) HOT else LocalContentColor.current,
                                      stringResource(R.string.rec)) }
+                AccelTag(vm, if (fr != null) vm.accel else null, Modifier.weight(1f).height(ACTION_H))
             }
 
         }
@@ -781,7 +832,7 @@ private fun ThermalImage(
                             if (down >= 2) vm.wideZoomBy(ev.calculateZoom())
                             ev.changes.forEach { it.consume() }
                         }
-                    } else if (pinch || (down == 1 && !vm.spotOn && vm.viewZoom > 1.001f)) {
+                    } else if (pinch || (down == 1 && !vm.measureOn && vm.viewZoom > 1.001f)) {
                         if (down >= 2) {
                             val c = ev.calculateCentroid(useCurrent = true)
                             vm.zoomViewAt(vm.viewZoom * ev.calculateZoom(), c.x / dispW, c.y / dispH)
@@ -793,29 +844,31 @@ private fun ThermalImage(
                 } while (ev.changes.any { it.pressed })
             } finally { osd.active = false }
         }
-    }.then(if (!vm.spotOn) Modifier else Modifier.pointerInput(fr.w, fr.h, dispW, dispH, r) {
+    }.then(if (!vm.measureOn) Modifier else Modifier.pointerInput(fr.w, fr.h, dispW, dispH, r) {
         detectTapGestures(
             onTap = { off ->
                 val (gx, gy) = grid(off)
                 // outside the thermal inset there is no temperature to read
-                if (gx in 0 until fr.w && gy in 0 until fr.h) vm.setSpot(gx, gy)
+                if (gx in 0 until fr.w && gy in 0 until fr.h) vm.addPoint(gx, gy)
             },
-            onLongPress = { vm.clearRoi() },
+            onLongPress = { off ->
+                val g = geom()
+                vm.removeMeasureNear((off.x - g.left) / g.cellW, (off.y - g.top) / g.cellH)
+            },
         )
     }.pointerInput(fr.w, fr.h, dispW, dispH, r) {
-        // drag: an area from where the finger went down to where it is, clipped to the grid
-        var x0 = 0; var y0 = 0
+        // drag: a box or a line from where the finger went down to where it is, on the grid
+        var x0 = 0; var y0 = 0; var first = true
         detectDragGestures(
             onDragStart = { off ->
                 val (gx, gy) = grid(off)
-                x0 = gx.coerceIn(0, fr.w - 1); y0 = gy.coerceIn(0, fr.h - 1)
+                x0 = gx.coerceIn(0, fr.w - 1); y0 = gy.coerceIn(0, fr.h - 1); first = true
             },
         ) { change, _ ->
             change.consume()
             val (gx, gy) = grid(change.position)
-            val x1 = gx.coerceIn(0, fr.w - 1); val y1 = gy.coerceIn(0, fr.h - 1)
-            vm.setBox(android.graphics.Rect(minOf(x0, x1), minOf(y0, y1),
-                                            maxOf(x0, x1) + 1, maxOf(y0, y1) + 1))
+            vm.dragMeasure(x0, y0, gx.coerceIn(0, fr.w - 1), gy.coerceIn(0, fr.h - 1), first)
+            first = false
         }
     })) {
         val g = geom()
@@ -827,8 +880,8 @@ private fun ThermalImage(
         // zoomed in, markers outside the window are not drawn (their labels would be
         // pushed onto the picture's edge)
         fun onScreen(c: Offset) = c.x >= 0f && c.y >= 0f && c.x <= size.width && c.y <= size.height
-        fun label(c: Offset, color: Color, v: Float) {
-            val label = TempUnit.fmt(v)
+        fun label(c: Offset, color: Color, v: Float, tag: String? = null) {
+            val label = (tag?.let { "$it " } ?: "") + TempUnit.fmt(v)
             labelPaint.color = color.toArgb()
             val tw = labelPaint.measureText(label)
             val asc = -labelPaint.ascent(); val desc = labelPaint.descent()
@@ -865,21 +918,9 @@ private fun ThermalImage(
                 label(c, ACCENT, v)
             }
         }
-        vm.spot?.let { (sx, sy) ->
-            val c = Offset(left + (sx + 0.5f) * cellW, top + (sy + 0.5f) * cellH)
-            drawLine(Color.White, c - Offset(18f, 0f), c + Offset(18f, 0f), 3f)
-            drawLine(Color.White, c - Offset(0f, 18f), c + Offset(0f, 18f), 3f)
-            if (!fr.videoOnly && onScreen(c)) vm.roiCelsius(rd)?.let { label(c, Color.White, it) }
-        }
-        vm.roiBox?.let { b ->
-            val tl = Offset(left + b.left * cellW, top + b.top * cellH)
-            val sz = Size(b.width() * cellW, b.height() * cellH)
-            drawRect(Color.Black, tl, sz, style = Stroke(6f))
-            drawRect(Color.White, tl, sz, style = Stroke(3f))
-            // the mean, above the box's top-right corner
-            val at = Offset(tl.x + sz.width - 24f, tl.y)
-            if (!fr.videoOnly && onScreen(at)) vm.roiCelsius(rd)?.let { label(at, Color.White, it) }
-        }
+        // the user's points, boxes and lines, read on the readout frame
+        drawMeasures(vm.measures, if (fr.videoOnly || rd.w != fr.w || rd.h != fr.h) null else rd.temps,
+                     fr.w, fr.h, left, top, cellW, cellH, ::onScreen) { c, color, v, tag -> label(c, color, v, tag) }
         // AF regions the HAL reports — dashed cyan, compare with the requested window
         fr.afHalBoxes?.forEach { b ->
             drawRect(HAL_AF, Offset(g.x(b.left), g.y(b.top)),
@@ -1078,9 +1119,17 @@ internal fun Readout(label: String, value: Float?, color: Color, on: Boolean,
     }
 }
 
+/** The live frame's grid size without reading the frame: whatever reads
+ *  [ViewerViewModel.lastFrame] recomposes on every camera frame — the drawer, composed while
+ *  closed too, did all of it 25–50 times a second. */
+@Composable
+private fun rememberFrameGrid(vm: ViewerViewModel): State<Pair<Int, Int>?> =
+    remember(vm) { derivedStateOf { vm.lastFrame?.let { it.w to it.h } } }
+
 @Composable
 private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: () -> Unit,
                            onCloseDrawer: () -> Unit) {
+    val frameGrid by rememberFrameGrid(vm)
     Column(
         Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1104,14 +1153,13 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
         Column {
             Text(stringResource(R.string.upscaler_ncnn), color = DIM, fontSize = 11.sp)
             val tierNames = SrTier.entries.associateWith { stringResource(srTierLabel(it)) }
-            if (!vm.ncnnModelInstalled()) {
+            if (!vm.ncnnModelInstalled(frameGrid)) {
                 Text(stringResource(R.string.sr_needs_model, vm.ncnnModelDir()),
                      color = DIM, fontSize = 9.sp)
             }
             // a model for this frame size on the `sr-models` release (another camera's
             // sensor, or a newer download): offered here, fetched only on a tap
-            val frameSize = vm.lastFrame?.let { it.w to it.h }
-            LaunchedEffect(frameSize, vm.srImported) { vm.checkSrRemote() }
+            LaunchedEffect(frameGrid, vm.srImported) { vm.checkSrRemote() }
             val dl = vm.srDownload
             val pkg = vm.srRemote
             if (dl != null) {
@@ -1131,7 +1179,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
                                modifier = Modifier.fillMaxWidth(),
                                contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text(stringResource(R.string.download_sr_model,
-                                        frameSize?.let { "${it.first}×${it.second}" }
+                                        frameGrid?.let { "${it.first}×${it.second}" }
                                             ?: pkg.sizes.first(), mb(pkg.bytes)),
                          fontSize = 12.sp)
                 }
@@ -1283,7 +1331,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
             Column {
                 Text(stringResource(R.string.save_thermal), color = FG)
                 Text(stringResource(R.string.save_thermal_hint,
-                                    vm.lastFrame?.let { it.w * it.h * 2 / 1024f } ?: 38f),
+                                    frameGrid?.let { it.first * it.second * 2 / 1024f } ?: 38f),
                      color = DIM, fontSize = 10.sp)
             }
         }
@@ -1492,7 +1540,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
             OutlinedButton(onClick = onAlign, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.align_live))
             }
-            Text(stringResource(R.string.zoom_offset, vm.zoomInEffect(), vm.fusionDx, vm.fusionDy),
+            Text(stringResource(R.string.zoom_offset, vm.zoomInEffect(frameGrid?.first), vm.fusionDx, vm.fusionDy),
                  color = DIM, fontSize = 10.sp)
             CalibrationSection(vm)
         }
@@ -1814,8 +1862,9 @@ private fun WizardDistanceDialog(initial: String, chips: List<String>, onOk: (St
 private fun WizardSummary(vm: ViewerViewModel) {
     val taken = vm.wizardTaken.entries.sortedBy { it.key }
     val fit = FusionCalibration.fit(taken.map { it.value })
-    val tw = vm.lastFrame?.w ?: 160
-    val th = vm.lastFrame?.h ?: 120
+    val grid by rememberFrameGrid(vm)
+    val tw = grid?.first ?: 160
+    val th = grid?.second ?: 120
     var anyOff = false
     Text(stringResource(R.string.wizard_summary), color = FG, fontWeight = FontWeight.Bold)
     taken.forEach { (step, s) ->
@@ -2080,8 +2129,9 @@ private fun CalibrationSection(vm: ViewerViewModel) {
         return
     }
     val fit = vm.calibFitState
-    val tw = vm.lastFrame?.w ?: 160
-    val th = vm.lastFrame?.h ?: 120
+    val grid by rememberFrameGrid(vm)
+    val tw = grid?.first ?: 160
+    val th = grid?.second ?: 120
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.distance_fit), color = DIM, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Text(LocalContext.current.resources.getQuantityString(
