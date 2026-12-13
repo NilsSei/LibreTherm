@@ -1,6 +1,7 @@
 package com.magnity.desktop
 
 import com.magnity.viewer.pipeline.Palettes
+import com.magnity.viewer.pipeline.TempUnit
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
@@ -32,11 +33,11 @@ object Export {
         fun py(y: Float) = (y * sy).toInt()
         fun centre(p: Int) = Pair(px(p % r.w + 0.5f), py(p / r.w + 0.5f))
 
-        val (mxX, mxY) = centre(r.maxPos); ring(g, mxX, mxY, Color(0xFF5040)); label(g, mxX, mxY, "%.1f".format(r.max), r.pw)
-        val (mnX, mnY) = centre(r.minPos); ring(g, mnX, mnY, Color(0x40A0FF)); label(g, mnX, mnY, "%.1f".format(r.min), r.pw)
+        val (mxX, mxY) = centre(r.maxPos); ring(g, mxX, mxY, Color(0xFF5040)); label(g, mxX, mxY, TempUnit.num(r.max), r.pw)
+        val (mnX, mnY) = centre(r.minPos); ring(g, mnX, mnY, Color(0x40A0FF)); label(g, mnX, mnY, TempUnit.num(r.min), r.pw)
         cross(g, r.pw / 2, r.ph / 2, Color.WHITE, 10)
         o.spot?.let { (x, y) -> r.at(x, y)?.let { v ->
-            cross(g, px(x + 0.5f), py(y + 0.5f), Color(0xFFE040), 8); label(g, px(x + 0.5f), py(y + 0.5f), "%.2f °C".format(v), r.pw)
+            cross(g, px(x + 0.5f), py(y + 0.5f), Color(0xFFE040), 8); label(g, px(x + 0.5f), py(y + 0.5f), TempUnit.fmt(v, 2, space = true), r.pw)
         } }
         o.rois.forEachIndexed { i, roi ->
             val c = Color(Analysis.ROI_COLOURS[i % Analysis.ROI_COLOURS.size])
@@ -45,7 +46,7 @@ object Export {
             g.stroke = BasicStroke(3f); g.color = Color.BLACK; g.drawRect(x, y, w, h)
             g.stroke = BasicStroke(1.5f); g.color = c; g.drawRect(x, y, w, h)
             val s = Analysis.stats(r.raw, r.w, r.h, roi)
-            label(g, x, y + 4, "R${i + 1} %.1f".format(s.mean), r.pw, c)
+            label(g, x, y + 4, "R${i + 1} " + TempUnit.num(s.mean), r.pw, c)
         }
         o.line?.let { l ->
             g.stroke = BasicStroke(3f); g.color = Color.BLACK
@@ -61,8 +62,8 @@ object Export {
         g.color = Color.GRAY; g.stroke = BasicStroke(1f); g.drawRect(bx, top, 14, bh)
         g.color = Color.WHITE
         g.font = Font(Font.MONOSPACED, Font.PLAIN, 12)
-        g.drawString("%.1f".format(r.hi), bx + 18, top + 12)
-        g.drawString("%.1f".format(r.lo), bx + 18, top + bh)
+        g.drawString(TempUnit.fmt(r.hi, 1, space = true), bx + 18, top + 12)
+        g.drawString(TempUnit.num(r.lo), bx + 18, top + bh)
         g.drawString("ε %.2f".format(r.emissivity), bx + 18, top + bh / 2)
         g.dispose()
         return img

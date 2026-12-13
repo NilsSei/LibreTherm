@@ -3,6 +3,7 @@ package com.magnity.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.magnity.viewer.pipeline.TempUnit
 import java.util.Locale
 
 /** UI text in the phone app's three languages: the system's, or the one picked in the
@@ -55,8 +56,8 @@ object S {
     val orientLocked get() = t("can't change while recording", "錄影中不能改", "录像中不能改")
     val range get() = t("Range", "溫度範圍", "温度范围")
     val auto get() = t("Auto", "自動", "自动")
-    val low get() = t("Low °C", "低 °C", "低 °C")
-    val high get() = t("High °C", "高 °C", "高 °C")
+    val low get() = TempUnit.symbol.let { u -> t("Low $u", "低 $u", "低 $u") }
+    val high get() = TempUnit.symbol.let { u -> t("High $u", "高 $u", "高 $u") }
     val useCurrent get() = t("Use current", "用目前範圍", "用当前范围")
     val denoise get() = t("Temporal denoise", "時域降噪", "时域降噪")
     val dde get() = t("Detail enhancement (DDE)", "細節增強（DDE）", "细节增强（DDE）")
@@ -64,22 +65,22 @@ object S {
                     "仅影响画面 — 颜色不再与温度成正比")
     val smooth get() = t("Smooth ×4 (bicubic)", "平滑 ×4（雙三次）", "平滑 ×4（双三次）")
     val flatField get() = t("Flat field (lens ring)", "平場校正（鏡頭鍋蓋）", "平场校正（镜头锅盖）")
-    val flatHint get() = t("For a bigger or add-on lens whose edge reads colder than the centre: fill the view with something uniform (a sheet of paper, the lens cap), click Calibrate and hold still for a few seconds. Kept per camera; nothing is written to the camera.",
-                           "大鏡頭或外加鏡頭造成邊緣比中心冷一圈時使用：用均勻的物體（一張紙、鏡頭蓋）蓋滿畫面，按「校正」並保持不動幾秒。每台相機各存一份，不寫入相機。",
-                           "大镜头或外加镜头造成边缘比中心冷一圈时使用：用均匀的物体（一张纸、镜头盖）盖满画面，按“校正”并保持不动几秒。每台相机各存一份，不写入相机。")
-    fun flatSaved(c: String) = t("Calibrated: corrects up to $c °C", "已校正：最大修正 $c °C", "已校正：最大修正 $c °C")
+    val flatHint get() = t("For a bigger or add-on lens whose edge reads colder than the centre: hold something matte, flat and not shiny (cardboard, a book cover, a wall) close in front of the lens so it fills the view — near, not touching — click Calibrate and hold still for a few seconds; best after the camera has run 5–10 minutes. Kept per camera; nothing is written to the camera.",
+                           "大鏡頭或外加鏡頭造成邊緣比中心冷一圈時使用：拿霧面、平整、不反光的東西（紙箱、書的封面、牆）靠近鏡頭擋滿畫面——靠近但不要貼住，按「校正」並保持不動幾秒；相機開機 5–10 分鐘後再校正最準。每台相機各存一份，不寫入相機。",
+                           "大镜头或外加镜头造成边缘比中心冷一圈时使用：拿哑光、平整、不反光的东西（纸箱、书的封面、墙）靠近镜头挡满画面——靠近但不要贴住，按“校正”并保持不动几秒；相机开机 5–10 分钟后再校正最准。每台相机各存一份，不写入相机。")
+    fun flatSaved(c: String) = t("Calibrated: corrects up to $c", "已校正：最大修正 $c", "已校正：最大修正 $c")
     val flatCalibrate get() = t("Calibrate", "校正", "校正")
     val flatBusy get() = t("Hold still…", "保持不動…", "保持不动…")
     val flatClear get() = t("Clear", "清除", "清除")
     val flatHold get() = t("Hold still on the uniform view…", "對著均勻物體保持不動…", "对着均匀物体保持不动…")
-    fun flatDone(c: String) = t("Flat field saved: corrects up to $c °C", "平場校正完成：最大修正 $c °C", "平场校正完成：最大修正 $c °C")
-    fun flatFailed(c: String) = t("Flat field not saved: the view spans $c °C — something warm or cold is in it",
-                                  "平場校正未儲存：畫面溫差 $c °C，裡面有熱或冷的東西", "平场校正未保存：画面温差 $c °C，里面有热或冷的东西")
-    fun flatMoved(c: String) = t("Flat field not saved: the view changed by $c °C while calibrating (moved, or an FFC) — try again",
-                                 "平場校正未儲存：校正時畫面變化了 $c °C（移動或剛好 FFC），請再試一次",
-                                 "平场校正未保存：校正时画面变化了 $c °C（移动或刚好 FFC），请再试一次")
-    fun flatSmall(c: String) = t("Flat field saved: only $c °C — this lens shows no ring to speak of",
-                                 "平場校正已儲存：最大只差 $c °C，這個鏡頭沒有明顯鍋蓋", "平场校正已保存：最大只差 $c °C，这个镜头没有明显锅盖")
+    fun flatDone(c: String) = t("Flat field saved: corrects up to $c", "平場校正完成：最大修正 $c", "平场校正完成：最大修正 $c")
+    fun flatFailed(c: String) = t("Flat field not saved: the view spans $c — something warm or cold is in it",
+                                  "平場校正未儲存：畫面溫差 $c，裡面有熱或冷的東西", "平场校正未保存：画面温差 $c，里面有热或冷的东西")
+    fun flatMoved(c: String) = t("Flat field not saved: the view changed by $c while calibrating (moved, or an FFC) — try again",
+                                 "平場校正未儲存：校正時畫面變化了 $c（移動或剛好 FFC），請再試一次",
+                                 "平场校正未保存：校正时画面变化了 $c（移动或刚好 FFC），请再试一次")
+    fun flatSmall(c: String) = t("Flat field saved: only $c — this lens shows no ring to speak of",
+                                 "平場校正已儲存：最大只差 $c，這個鏡頭沒有明顯鍋蓋", "平场校正已保存：最大只差 $c，这个镜头没有明显锅盖")
     val sr get() = t("Thermal SR ×4 (AI)", "AI 超分 ×4（Thermal SR）", "AI 超分 ×4（Thermal SR）")
     val srAuto get() = t("Automatic (discrete GPU first)", "自動（獨顯優先）", "自动（独显优先）")
     val srCpu get() = t("CPU (slower)", "CPU（較慢）", "CPU（较慢）")
@@ -169,7 +170,7 @@ object S {
     val emisCustom get() = t("Set the emissivity here", "在這裡設定發射率", "在这里设置发射率")
     fun emisSource(e: Float) = t("off: the file's / camera's own, %.2f", "關閉時用檔案 / 熱像儀的值：%.2f",
                                  "关闭时用文件 / 热像仪的值：%.2f").format(e)
-    val reflected get() = t("Reflected (surroundings) °C", "反射（環境）溫度 °C", "反射（环境）温度 °C")
+    val reflected get() = TempUnit.symbol.let { u -> t("Reflected (surroundings) $u", "反射（環境）溫度 $u", "反射（环境）温度 $u") }
     val emisSkin get() = t("Skin .98", "皮膚 .98", "皮肤 .98")
     val emisMatte get() = t("Matte .95", "霧面 .95", "雾面 .95")
     val emisWood get() = t("Wood .90", "木材 .90", "木材 .90")
@@ -207,6 +208,7 @@ object S {
     val panelShow get() = t("Show the side panel", "展開側欄", "展开侧栏")
     val panelHide get() = t("Hide the side panel", "收起側欄", "收起侧栏")
     val languageTitle get() = t("Language", "語言", "语言")
+    val tempUnitTitle get() = t("Temperature unit", "溫度單位", "温度单位")
     val folders get() = t("Folders", "資料夾", "文件夹")
     val info get() = t("About what is shown", "目前內容", "当前内容")
     val keepAspect get() = t("Keep the picture's proportions", "保持畫面比例", "保持画面比例")

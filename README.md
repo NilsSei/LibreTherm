@@ -67,6 +67,7 @@ SDK, and grew from there to other modules.
 | 🎞️ **Frame interpolation ×2** | Optional: an in-between frame from optical flow on the thermal field doubles the picture rate — display only; readouts, snapshots and recordings use real frames. |
 | 🧠 **Multi-frame Thermal SR (v6)** | The built-in super-resolution reads the current frame and the two before it: about 0.2 dB closer to the ground truth than the single-frame v5 on held-out thermal frames and ~2 % sharper at edges on real MAG160 frames. A range guard keeps it from drawing any spot hotter or colder than what the sensor read around it. v5 is saved in `sr_train/models/v5/`. |
 | 🎚️ **Adjustable emissivity** | Set ε from 0.10 to 1.00, with one-tap presets for skin, matte paint and wood. |
+| 🌡️ **°C or °F** | Show every temperature in Celsius or Fahrenheit; recordings stay in °C. |
 | 🚀 **4× AI super-resolution** | A thermal-tuned Real-ESRGAN model on the GPU via **ncnn + Vulkan** turns 160×120 into a crisp 640×480. |
 | ✨ **Anime4K GPU upscaling** | Sharp, clean display with a real-time CNN shader. |
 | 📸 **Snapshots** | One tap saves a PNG. |
@@ -105,16 +106,17 @@ the phone's temperature recordings and shows thermal cameras live.
 | 🧠 **Thermal SR on the GPU** | The phone's super-resolution models (v6 lite / v6 medium / v6 / the sharper v7) on Intel / AMD / NVIDIA through Vulkan, or on the CPU; **Auto** times this computer once and takes the sharpest model that keeps up with the camera, on the faster device. Frame interpolation ×2 runs on its own thread and doubles the pictures shown. |
 | 📐 **Analysis** | Spot, up to 8 boxes (mean / max / min), a profile line with its curve, the histogram; snapshot (PNG + one-frame `.mgt`, Ctrl+S); CSV of a frame's temperatures or of every frame's readouts. |
 | 🎯 **Emissivity** | Set ε and the reflected temperature; converted on the PC (8–14 µm band radiance), nothing written to the camera. |
+| 🌡️ **°C or °F** | Pick the unit in Settings; exported CSVs and recordings stay in °C. |
 | 🌐 **Layout** | The common controls in a toolbar; the side panel's four pages (Display / Measure / Quality / Settings) fold away; the picture follows the window (kept in proportion or stretched); English, 繁體中文, 简体中文 or the system's language. |
 | 🔄 **Rotate, mirror, AUTO γ** | Turn the picture 90° / 180° / 270° or mirror it, remembered for recordings and per camera; recordings are saved turned as shown (as the phone does). AUTO γ makes γ follow the scene. |
 
-**Download** from [desktop-v0.3.5](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.5) — nothing to install, Java included:
+**Download** from [desktop-v0.3.6](https://github.com/delphicchen/LibreTherm/releases/tag/desktop-v0.3.6) — nothing to install, Java included:
 
-- **Windows 10 / 11 (x64)**: `LibreTherm-desktop-0.3.5-windows-x64.exe` — one file, double-click
+- **Windows 10 / 11 (x64)**: `LibreTherm-desktop-0.3.6-windows-x64.exe` — one file, double-click
   it. The first start unpacks it (about 85 MB, a few seconds) to `%LOCALAPPDATA%\LibreTherm`;
   later starts are quick. It is not code-signed yet, so SmartScreen may ask: **More info → Run
   anyway**. A portable `.zip` (a folder with `LibreTherm.exe`) is there too.
-- **Linux (x64)**: `LibreTherm-desktop-0.3.5-linux-amd64.deb` (Debian 12+ / Ubuntu 22.04+: `sudo apt install ./LibreTherm-desktop-0.3.5-linux-amd64.deb`, then LibreTherm is in the Graphics menu), or untar `LibreTherm-desktop-0.3.5-linux-x64.tar.gz` and run `LibreTherm/bin/LibreTherm`.
+- **Linux (x64)**: `LibreTherm-desktop-0.3.6-linux-amd64.deb` (Debian 12+ / Ubuntu 22.04+: `sudo apt install ./LibreTherm-desktop-0.3.6-linux-amd64.deb`, then LibreTherm is in the Graphics menu), or untar `LibreTherm-desktop-0.3.6-linux-x64.tar.gz` and run `LibreTherm/bin/LibreTherm`.
 
 **Next**: tests on real units (Tiny, HIK, Windows), visible-light fusion; Guide MobIR is not
 planned on the PC. Details and building:
@@ -140,6 +142,13 @@ planned on the PC. Details and building:
 
 Full notes and the APK for each version are in
 [Releases](https://github.com/delphicchen/LibreTherm/releases).
+
+### Desktop 0.3.6 — 2026-12-13 (preview)
+- **°C or °F**: Settings → Temperature unit switches every reading, label, colour bar, chart,
+  exported picture and typed temperature (range, reflected) to Fahrenheit. CSVs and recordings
+  stay in °C.
+- **Flat field instructions**: as on Android 2.17.9 — calibrate on something matte, flat and not
+  shiny held close to the lens but not touching it, not on the lens cap.
 
 ### Desktop 0.3.5 — 2026-12-13 (preview)
 - **Flat field calibrates on any lens**: as on Android 2.17.7 — refused only when the view changed
@@ -196,6 +205,20 @@ Full notes and the APK for each version are in
 ### Desktop 0.1.0 — 2026-12-11 (preview)
 - First **LibreTherm Desktop** for Windows and Linux: plays `.mgt` recordings and shows / records
   Tiny1C / Tiny1B / Tiny2C live — see [Desktop app](#️-desktop-app-windows--linux--preview).
+
+### 2.17.9 — 2026-12-13
+- **°C or °F.** A Temperature unit setting in the menu (above emissivity) shows every
+  temperature in Fahrenheit: the readouts, the markers on the picture, the colour bar and range
+  bar, snapshots, playback and messages. Display only — `.mgt` recordings stay in °C, so files
+  open the same on every phone and PC.
+- **Flat field: calibrate the way the module's SDK says.** The hint suggested paper or the lens
+  cap; a cap touching the lens takes the lens's (and your hand's) temperature, and a shiny one
+  reflects the camera back at itself, so the map it records is not what the lens adds to a
+  scene and part of the ring stays. Now: something matte, flat and not shiny (cardboard, a book
+  cover, a wall) close in front of the lens, filling the view, near but not touching — after the
+  camera has run 5–10 minutes. A tester saw some ring left after calibrating on 2.17.8:
+  calibrate again this way. The correction is taken at one temperature, so a scene far warmer
+  or colder than the target can still show a little.
 
 ### 2.17.8 — 2026-12-13
 - **Fusion without a calibration starts at the right size.** Until the zoom has been set (by the

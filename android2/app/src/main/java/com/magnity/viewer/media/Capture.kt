@@ -91,7 +91,7 @@ object FrameComposer {
         fun px(gx: Int) = ((r?.left ?: 0f) + (gx + 0.5f) / fr.w * (r?.width() ?: 1f)) * iw
         fun py(gy: Int) = ((r?.top ?: 0f) + (gy + 0.5f) / fr.h * (r?.height() ?: 1f)) * ih
         fun label(x: Float, y: Float, color: Int, v: Float) {
-            val label = "%.1f°C".format(v)
+            val label = com.magnity.viewer.pipeline.TempUnit.fmt(v)
             val tw = text.measureText(label)
             val tx = (x + 14f).coerceAtMost(iw - tw - 2f)
             val ty = (y - 12f).coerceAtLeast(24f)
@@ -144,11 +144,12 @@ object FrameComposer {
         c.drawBitmap(lutBmp, null, RectF(8f, barTop, ow - 8f, barTop + 16f), filter)
         text.color = Color.WHITE
         val y2 = barTop + 42f
-        c.drawText("%.1f".format(fr.scaleLoC), 8f, y2, text)
-        val hi = "%.1f°C".format(fr.scaleHiC)
+        c.drawText(com.magnity.viewer.pipeline.TempUnit.num(fr.scaleLoC), 8f, y2, text)
+        val hi = com.magnity.viewer.pipeline.TempUnit.fmt(fr.scaleHiC)
         c.drawText(hi, ow - 8f - text.measureText(hi), y2, text)
-        val mid = "MAX %.1f  MIN %.1f".format(fr.tempMax, fr.tempMin) +
-            (roiC?.let { (if (box != null) "  ROI %.1f" else "  SPOT %.1f").format(it) } ?: "") +
+        val tu = com.magnity.viewer.pipeline.TempUnit
+        val mid = "MAX ${tu.num(fr.tempMax)}  MIN ${tu.num(fr.tempMin)}" +
+            (roiC?.let { (if (box != null) "  ROI " else "  SPOT ") + tu.num(it) } ?: "") +
             "  ε%.2f".format(fr.emissivity)
         c.drawText(mid, (ow - text.measureText(mid)) / 2f, y2, text)
         return out
