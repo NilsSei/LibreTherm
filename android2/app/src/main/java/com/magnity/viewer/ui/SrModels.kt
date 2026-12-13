@@ -17,12 +17,14 @@ import kotlinx.coroutines.launch
 /* ViewerViewModel, part: Thermal SR model files — what is installed, importing a package,
  * the sr-models download. The state lives in ViewerViewModel. */
 
-/** True when a converted model for the current frame size is present on the device. */
-fun ViewerViewModel.ncnnModelInstalled(): Boolean {
-    val fr = lastFrame ?: return false
+/** True when a converted model for the frame size [grid] (w, h) is present on the device.
+ *  The grid comes from the drawer's frame-size state: reading [ViewerViewModel.lastFrame]
+ *  here made the whole drawer recompose on every frame shown. */
+fun ViewerViewModel.ncnnModelInstalled(grid: Pair<Int, Int>?): Boolean {
+    val (w, h) = grid ?: return false
     val ctx = getApplication<Application>()
-    return NcnnUpscaler.isInstalled(ctx, fr.w, fr.h, srTier) ||
-        NcnnUpscaler.isInstalled(ctx, fr.w, fr.h, SrTier.FULL)
+    return NcnnUpscaler.isInstalled(ctx, w, h, srTier) ||
+        NcnnUpscaler.isInstalled(ctx, w, h, SrTier.FULL)
 }
 
 /** Where to adb-push the .param/.bin — shown in the drawer. */

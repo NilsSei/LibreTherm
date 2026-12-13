@@ -350,14 +350,17 @@ class ViewerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The processor menu's pick. A fresh start for the speed guard, which may have stepped
-     *  down for the old processor: the full v7 model again (a size picked by hand stays). */
+     *  down or switched to Anime4K for the old processor: the full v7 model again (a size
+     *  picked by hand stays). The menu is Thermal SR's, so it turns Thermal SR on. */
     fun chooseSrDevice(d: SrDevice) {
         if (d == srDevice) return
         if (srSteppedForSpeed) srTier = SrTier.FULL
         srSteppedForSpeed = false
+        srSwitchedForSpeed = false          // before chooseSrMode: not "Thermal SR kept slow"
         srFullV6 = false
         srDeviceNoted = false
         srDevice = d                        // reloads the model
+        if (srMode != SrMode.THERMAL) chooseSrMode(SrMode.THERMAL)
     }
 
     /** The SR button's current choice ([upscale] 1 = [SrMode.NATIVE]). */

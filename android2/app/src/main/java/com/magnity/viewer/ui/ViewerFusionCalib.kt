@@ -194,8 +194,8 @@ fun ViewerViewModel.wizardComputedInvZ(): Float? {
  *  thermal camera's focal length) — the fixed 1.6 was ~25 % off for a MAG160 / 4117
  *  (≈ 2.2) or a Tiny1C (≈ 1.3) on a typical main camera, more than AI 對齊 can hide:
  *  it moves the overlay, it does not scale it. */
-fun ViewerViewModel.zoomInEffect(): Float =
-    if (fusionZoom == DEFAULT_FUSION_ZOOM) estimatedZoom() ?: fusionZoom else fusionZoom
+fun ViewerViewModel.zoomInEffect(ow: Int? = lastFrame?.w): Float =
+    if (fusionZoom == DEFAULT_FUSION_ZOOM) estimatedZoom(ow) ?: fusionZoom else fusionZoom
 
 /** The live align panel: its sliders start from the zoom in effect, not the default. */
 fun ViewerViewModel.startAligning() {
@@ -209,10 +209,12 @@ fun ViewerViewModel.resetAlignSliders() {
     fusionDx = 0f; fusionDy = 0f
 }
 
-fun ViewerViewModel.estimatedZoom(): Float? {
+/** [ow]: the oriented thermal width; a composable passes its frame-size state instead of
+ *  the default (reading [ViewerViewModel.lastFrame] there recomposes on every frame). */
+fun ViewerViewModel.estimatedZoom(ow: Int? = lastFrame?.w): Float? {
     val vis = uprightFovTan()?.first ?: return null
-    val ow = lastFrame?.w ?: return null           // oriented thermal width
-    return (vis / (ow / 2f / sdk.focalPx)).takeIf { it in 1f..3f }
+    val w = ow ?: return null
+    return (vis / (w / 2f / sdk.focalPx)).takeIf { it in 1f..3f }
 }
 
 fun ViewerViewModel.startWizard() {

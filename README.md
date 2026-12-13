@@ -241,12 +241,16 @@ Full notes and the APK for each version are in
   when it passes its check and is faster, else the GPU, else the CPU), or the NPU, the GPU or
   the CPU by hand — to compare them, or to get round a phone whose NPU or GPU driver
   misbehaves. What the phone lacks is greyed out, and the tag reads *Manual* while one is
-  picked by hand. The NPU picked by hand runs even where it is not the faster one, as long as
+  picked by hand; picking one turns Thermal SR on if another upscaler was in use. The NPU picked by hand runs even where it is not the faster one, as long as
   it draws the same; where it can't run, a message says what runs instead.
 - **Faster frame interpolation.** The in-between frame is built 4 pixels at a time with the
   vector unit (NEON on a phone, SSE on a PC) wherever their source pixels lie side by side —
-  about 90 % of a frame in tests — and comes out the same, bit for bit. On one PC core a
-  480×640 frame takes 4.5 ms instead of 9.7; not measured on a phone yet.
+  about 90 % of a frame in tests — and comes out the same, bit for bit. A frame's warp takes
+  5.6 ms instead of 9.3 on a Xiaomi 14T Pro (4.5 instead of 9.7 on one PC core).
+- **The side menu no longer redraws on every frame shown.** Two of its readouts looked at the
+  newest frame, so the whole menu, closed or not, was rebuilt 30 times a second. On the
+  14T Pro with a MAG160, UI frames that miss their deadline dropped from 12 % to 3 %, and
+  the app's CPU use from 1.18 to 1.00 cores (with the faster interpolation).
 - Thermal SR that can't keep up swaps v7 for v6 first, then steps down one size at a time.
 - The Debug overlay shows the UI's frame times and memory clean-ups.
 

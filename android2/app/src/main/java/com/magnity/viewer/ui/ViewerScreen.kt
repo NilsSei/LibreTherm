@@ -1153,7 +1153,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
         Column {
             Text(stringResource(R.string.upscaler_ncnn), color = DIM, fontSize = 11.sp)
             val tierNames = SrTier.entries.associateWith { stringResource(srTierLabel(it)) }
-            if (!vm.ncnnModelInstalled()) {
+            if (!vm.ncnnModelInstalled(frameGrid)) {
                 Text(stringResource(R.string.sr_needs_model, vm.ncnnModelDir()),
                      color = DIM, fontSize = 9.sp)
             }
@@ -1540,7 +1540,7 @@ private fun DrawerControls(vm: ViewerViewModel, onAlign: () -> Unit, onWizard: (
             OutlinedButton(onClick = onAlign, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.align_live))
             }
-            Text(stringResource(R.string.zoom_offset, vm.zoomInEffect(), vm.fusionDx, vm.fusionDy),
+            Text(stringResource(R.string.zoom_offset, vm.zoomInEffect(frameGrid?.first), vm.fusionDx, vm.fusionDy),
                  color = DIM, fontSize = 10.sp)
             CalibrationSection(vm)
         }
